@@ -285,6 +285,13 @@
   ],
   "awards": [
     {
+      "id": "ismir-reviewers-2026",
+      "label": "ISMIR 2026 Best Reviewers — Honorable Mention",
+      "title": "Best Reviewers — Honorable Mention",
+      "venue": "International Society for Music Information Retrieval Conference (ISMIR)",
+      "year": "2026"
+    },
+    {
       "id": "taichi-thesis-2026",
       "label": "TAICHI 2026 Thesis Honorable Mention",
       "title": "Master's Thesis Honorable Mention Award",
