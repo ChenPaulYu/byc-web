@@ -8,8 +8,8 @@ This repository is a personal portfolio website with a public React site, a brow
 Use the **shape / nav** workflow. Resolve the selected project Home through the
 machine-local workspace connection registry before reading or writing maintenance
 records. Tasks own progress, acceptance checks, verification and next actions;
-retained docs own decisions and their reasons. Keep working records and retained
-mockups/probe artifacts in that selected Home. Product code, tests, runtime assets
+retained docs own decisions and their reasons. Keep working records in that selected Home. Leave existing visual-source HTML,
+fonts and media in place unless their migration is explicitly requested. Product code, tests, runtime assets
 and contributor-facing documentation stay in this repository.
 
 - `shape-view` reads current work; `shape-add` saves ideas or decided tasks.
