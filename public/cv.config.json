@@ -36,7 +36,7 @@
       "duration": "Jul 2023 – Present",
       "location": "Taipei, Taiwan",
       "description": [
-        "**Architecting Rytho**, a local-first creative workspace that enables AI agents to listen to, understand, search for, and create music alongside people.",
+        "**Building Rytho**, a local-first creative workspace where AI agents listen to, analyze, search, and make music with users.",
         "**Led R&D on LLM-driven music agents**, developing conversational feedback agents for music production and reasoning systems for chord analysis. [[W1]] [[W2]]",
         "**Managed engineering teams for government R&D projects** (TAICCA, Taipei City) and **[TMC-CL1](https://tmccl1.tmccloud.taipei/)**, a web music interface commissioned by Taipei Music Center."
       ],
@@ -54,7 +54,7 @@
       "duration": "Mar 2019 – Aug 2019",
       "location": "Taipei, Taiwan",
       "description": [
-        "**Architected interactive web audio interfaces and networked performance systems**, developing a vocal sampler for Vocal Asia (Japan) [[A2]] and a p5.js/Node.js WebSocket engine bridging mobile audiences to Max/MSP stage synthesis [[A4]].",
+        "**Built interactive web audio interfaces and networked performance systems**, developing a vocal sampler for Vocal Asia (Japan) [[A2]] and a p5.js/Node.js WebSocket engine bridging mobile audiences to Max/MSP stage synthesis [[A4]].",
         "**Developed a web demo showcasing Taiwanese electronic music** in collaboration with electronic music artists for MIDEM (Cannes, France). [[A3]]"
       ]
     }
@@ -66,8 +66,8 @@
       "duration": "Sep 2021 – Aug 2025",
       "location": "Taipei, Taiwan",
       "description": [
-        "**Conceptualized acoustic reasoning through FlueBricks**, a modular construction kit connecting instrument design and play in a **designer–player loop**. [[C1]] [[award:taichi-best-paper-2025]] [[award:taichi-thesis-2026]]",
-        "**Engineered parametric CAD assemblies in Fusion 360** and conducted a **12-participant study** spanning novices to professional musicians, exploring acoustic understanding and musical expression."
+        "**Built FlueBricks**, a modular flute-like instrument kit for studying acoustic reasoning in a **designer–player loop**. [[C1]] [[award:taichi-best-paper-2025]] [[award:taichi-thesis-2026]]",
+        "**Designed parametric CAD parts in Fusion 360** and ran a **12-participant study** (novices to professional musicians) on acoustic understanding and musical expression."
       ]
     },
     {
@@ -77,7 +77,7 @@
       "location": "Tokyo, Japan (Remote)",
       "description": [
         "**Developed DJtransGAN**, the first generative model for automated cross-track DJ transitions using DDSP and GANs. [[C2]]",
-        "**Open-sourced [DJtransGAN](https://github.com/ChenPaulYu/DJtransGAN) and its [data-generation pipeline](https://github.com/ChenPaulYu/DJtransGAN-dg-pipeline)**, earning **120+ GitHub stars** and community interest."
+        "**Open-sourced [DJtransGAN](https://github.com/ChenPaulYu/DJtransGAN) and its [data-generation pipeline](https://github.com/ChenPaulYu/DJtransGAN-dg-pipeline)** (**120+ GitHub stars**)."
       ]
     },
     {
@@ -86,8 +86,8 @@
       "duration": "Jul 2019 – Sep 2023",
       "location": "Taipei, Taiwan",
       "description": [
-        "**Pioneered loop-based music AI research** spanning compatibility assessment, generation, and benchmarking. [[C3]] [[C4]] [[C5]]",
-        "**Mentored 5+ junior researchers** on music AI projects spanning generation, editing, and music understanding, from problem framing through paper writing, leading to two first-author ISMIR papers. [[C3]] [[C4]]"
+        "**Led loop-based music AI research** covering compatibility assessment, generation, and benchmarking. [[C3]] [[C4]] [[C5]]",
+        "**Mentored 5+ junior researchers** on music AI projects in music generation, editing, and understanding, from problem framing through paper writing, leading to two first-author ISMIR papers. [[C3]] [[C4]]"
       ]
     }
   ],
@@ -353,8 +353,8 @@
       "duration": "Nov 2025 – Present",
       "location": "Open-Source",
       "description": [
-        "**Building OpenMIRLab to make music AI research easier to use and build on**, bringing 30+ MIR models into a consistent, easy-to-install toolkit.",
-        "**Standardized unified inference APIs and checkpoint registries**, stripping heavy training dependencies into lightweight, pip-installable packages with verified model outputs."
+        "**Founded OpenMIRLab**, packaging 30+ MIR models into standalone, pip-installable inference tools.",
+        "**Unified inference APIs and checkpoint registries**, removing training-time dependencies while verifying outputs against reference implementations."
       ],
       "links": [
         {
