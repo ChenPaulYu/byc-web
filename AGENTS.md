@@ -5,23 +5,24 @@ This repository is a personal portfolio website with a public React site, a brow
 <!-- shape:dev-workflow start -->
 ## Dev workflow
 
-This project is driven by the **shape / nav** skill workflow. The planning board lives in `docs/blueprints/`.
+Use the **shape / nav** workflow. Resolve the selected project Home through the
+machine-local workspace connection registry before reading or writing maintenance
+records. Tasks own progress, acceptance checks, verification and next actions;
+retained docs own decisions and their reasons. Keep working records and retained
+mockups/probe artifacts in that selected Home. Product code, tests, runtime assets
+and contributor-facing documentation stay in this repository.
 
-| You want to… | Verb |
-|---|---|
-| Decide what to work on next / refresh the board | `shape-align` → `docs/blueprints/plan.md` |
-| See the board rendered visually | `shape-mockup` → an on-demand board snapshot |
-| Scope a feature against the actual code | `nav-plan` → `docs/blueprints/plans/` |
-| Implement a small decided change | `nav-do` |
-| Drive the in-progress board to done | `shape-build` |
-| Behaviour-preserving structural move | `nav-refactor` |
-| Re-sync file-top headers after restructuring | `nav-sync` |
-| Regenerate / render the repo map | `nav-map` → `docs/codebase-map/index.html` |
-| Audit architecture | `nav-audit` |
+- `shape-view` reads current work; `shape-add` saves ideas or decided tasks.
+- `shape-tend` maintains connections and reconciles project records.
+- `shape-next` advances already-authorized ready work; `nav-do` implements it.
+- `nav-audit` reviews architecture.
 
-**Standing pointers:** plan board = `docs/blueprints/plan.md` (agent and human — a visual view renders on demand via `shape-mockup`) · grounded plans = `docs/blueprints/plans/` · repo map = `docs/codebase-map/index.html`.
+Do not recreate a local blueprint board, plans tree or parallel handoff.
+Before implementation, synchronize the selected Home and inspect the actual code
+checkout, relevant remote changes and CI; preserve local edits.
 
-**Communication:** converse with the user in **Traditional Chinese (Taiwanese phrasing)**, plain and direct; keep code, identifiers, and commit messages in English.
+**Communication:** converse in Traditional Chinese (Taiwanese phrasing), plain and
+direct; keep code, identifiers and commit messages in English.
 <!-- shape:dev-workflow end -->
 
 ## Local commands

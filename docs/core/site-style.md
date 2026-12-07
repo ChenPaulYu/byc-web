@@ -155,7 +155,7 @@ When changing the visual system, inspect these files first:
 | Public page composition | `src/pages/` |
 | Admin controls, transitions, dialogs, and form primitives | `admin/src/index.css` |
 | Shared utility typography and content scanning | `tailwind.config.js` |
-| Visual regression context | `docs/codebase-map/index.html` and the running public/admin pages |
+| Visual regression context | The running public/admin pages and retained visual references in the selected project workspace |
 
 If a change introduces a new token or repeated visual rule, give that rule one owner before adding more copies.
 

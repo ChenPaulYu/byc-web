@@ -37,3 +37,7 @@ docs/content/
 
 # Scratch space for generation runs and throwaway probes
 tmp/
+
+# Retired process storage; maintenance records resolve through the workspace registry
+/docs/blueprints/
+/docs/codebase-map/
