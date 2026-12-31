@@ -183,7 +183,8 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         {baked && <SceneLifecycle onReady={onReady} />}
         <color attach="background" args={['#f9fafb']} />
 
-        {baked && baked !== 'failed' && <DuskRoom room={baked} live={liveMpc} lightsOn={ceilingOn} />}
+        {baked && baked !== 'failed' && <DuskRoom room={baked} live={liveMpc} lightsOn={ceilingOn}
+          reducedMotion={reducedMotion} onDragChange={setIsDragging} wasADrag={wasADrag} />}
         {/* Only the live MPC parts and the avatar are lit here; the room carries its own light. */}
         {dusk && <>
           <ambientLight intensity={0.55} color="#a9a3d6" />

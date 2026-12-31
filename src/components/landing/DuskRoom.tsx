@@ -3,7 +3,8 @@
  *
  * Blender built and lit the room; public/dusk holds one shape per picture plus the photograph
  * outside the window. Nothing here is lit at runtime. Parts that move are separate meshes that
- * follow the live scene: `pad00..15` the MPC's pads, `fader0..1` the mixer's caps. Stage and
+ * follow the live scene: `pad00..15` the MPC's pads, `fader0..1` the mixer's caps. `blind` and
+ * `knob` belong to DuskBlind.tsx. Stage and
  * DeskGear stay mounted but unseen, because they still own every click, drag and focus flight.
  *
  * Reads: the live MPC group, `userData.pad` (primitives.tsx) and `userData.fader` (DeskGear.tsx).
@@ -13,9 +14,12 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DuskBlind, foldable, newShade, shadeable, type BlindState, type Drop } from './DuskBlind';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'out'] as const;
+const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out'] as const;
+/** Pictures that lose light when the blind comes down. */
+const SHADED = ['wall', 'desk', 'gear', 'rest', 'back'];
 const NIGHT = '#1b1a2b';
 const LIT = new THREE.Color('#ffffff');
 const DIMMED = new THREE.Color('#6a6a86');
@@ -61,24 +65,42 @@ export async function loadDuskRoom(gl: THREE.WebGLRenderer): Promise<THREE.Group
   const materials = new Map<string, THREE.MeshBasicMaterial>(PICTURES.map((name, i) => [
     name, new THREE.MeshBasicMaterial({ map: maps[i], side: THREE.DoubleSide, toneMapped: false }),
   ]));
+  const drop: Drop = { value: 0 }, dim: Drop = { value: 0 };
+  const shades = Object.fromEntries(SHADED.map(name => [name, newShade()]));
+  // Nearly 1 MB that only matters once someone reaches for the blind.
+  let shading: Promise<void> | undefined;
+  const loadShades = () => shading ??= Promise.all(SHADED.map(async name => {
+    shades[name].value = await loadPicture(gl, `${name}-shade`, 'full');
+  })).then(() => {}, () => { shading = undefined; throw new Error('blind shades'); });
+  gltf.scene.userData = { blind: { drop, dim, loadShades } satisfies BlindState };
   const picture = (name: string) => {
     const material = materials.get(name);
     if (!material) throw new Error(`public/dusk/room.glb: no picture for "${name}"`);
     return material;
   };
+  for (const name of SHADED) shadeable(picture(name), dim, shades[name]);
   gltf.scene.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.raycast = () => {}; // the unseen originals take the clicks
-    if (mesh.name.startsWith('pad')) mesh.material = padMaterial(picture('gear'));
+    if (mesh.name.startsWith('pad')) {
+      const pad = padMaterial(picture('gear'));
+      shadeable(pad, dim, shades.gear);
+      mesh.material = pad;
+    }
     else if (mesh.name.startsWith('fader')) mesh.material = picture('gear');
     else if (mesh.name === 'net') {
       const net = picture('rest').clone();
       net.transparent = true;
       net.opacity = 0.8;
+      shadeable(net, dim, shades.rest);
       mesh.material = net;
       mesh.renderOrder = 1;
-    } else mesh.material = picture(mesh.name);
+    } else if (mesh.name === 'knob') mesh.material = picture('blind').clone();
+    else {
+      mesh.material = picture(mesh.name);
+      if (mesh.name === 'blind') foldable(mesh, mesh.material as THREE.MeshBasicMaterial, drop);
+    }
   });
   return gltf.scene;
 }
@@ -94,7 +116,7 @@ async function sharpenDuskRoom(gl: THREE.WebGLRenderer, room: THREE.Group, isCur
   // Full size costs about 330 MB of graphics memory, too much for an older phone.
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768;
   const size: Size = phone ? 'medium' : 'full';
-  for (const name of ['gear', 'desk', 'wall', 'out', 'rest', 'back']) {
+  for (const name of ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind']) {
     const mesh = room.getObjectByName(name) as THREE.Mesh;
     const small = (mesh.material as THREE.MeshBasicMaterial).map!;
     const map = await loadPicture(gl, name, size).catch(() => null);
@@ -177,7 +199,7 @@ export const DuskRoom: React.FC<{
   room: THREE.Group;
   live: React.RefObject<THREE.Group | null>;
   lightsOn: boolean;
-}> = ({ room, live, lightsOn }) => {
+} & Omit<React.ComponentProps<typeof DuskBlind>, 'room' | 'state'>> = ({ room, live, lightsOn, ...blind }) => {
   const { scene, gl } = useThree();
   const pads = useMemo(() => Array.from({ length: 16 }, (_, i) => {
     const mesh = room.getObjectByName(`pad${String(i).padStart(2, '0')}`) as THREE.Mesh;
@@ -247,6 +269,7 @@ export const DuskRoom: React.FC<{
   return (
     <>
       <primitive object={room} />
+      <DuskBlind room={room} state={room.userData.blind} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />
     </>
   );

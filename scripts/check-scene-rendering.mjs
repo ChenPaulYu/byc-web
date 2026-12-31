@@ -52,8 +52,16 @@ try {
   assert.ok(baked.room && baked.street, 'The baked room and the view outside must be shown');
   assert.ok(baked.calls <= 70, `The baked room must stay a handful of draws: ${baked.calls}`);
   assert.ok(baked.caps.every(moved => Math.abs(moved - 0.1) < 0.01), 'Mixer caps must follow the live faders');
+  await page.evaluate(() => {
+    window.sceneState.scene.traverse(object => { window.blind ??= object.userData.blind; });
+    if (window.blind.drop.value !== 0) throw new Error('The blind must start up');
+    window.sceneState.scene.getObjectByName('blind-window').__r3f.handlers
+      .onClick({ stopPropagation() {}, nativeEvent: { clientX: 0, clientY: 0 } });
+  });
+  // Fully down, and its shades loaded and applied to the room.
+  await page.waitForFunction(() => window.blind.drop.value > 0.99 && window.blind.dim.value > 0.99);
   if (process.env.SAVE_SCENE_PATH) await page.screenshot({ path: process.env.SAVE_SCENE_PATH });
-  console.log('PASS baked room: few draws, faders follow');
+  console.log('PASS baked room: few draws, faders follow, blind comes down');
 
   // Without its files the live-lit room must appear; the rest of this gate measures that room.
   await page.route('**/dusk/**', route => route.abort());
