@@ -1,6 +1,7 @@
 /** Lightweight scene recovery and navigation, available even when the 3D bundle fails. */
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { INK, skyBackground, skyNow, type EntrySky } from './entrySky';
 
 // Error boundary for 3D canvas failures (e.g., WebGL not supported)
 export class CanvasErrorBoundary extends React.Component<
@@ -23,12 +24,12 @@ export class CanvasErrorBoundary extends React.Component<
   }
 }
 
-export const SceneNavigation = () => {
+export const SceneNavigation = ({ ink }: { ink: EntrySky['ink'] }) => {
   return (
     <nav aria-label="Site navigation" onClick={event => event.stopPropagation()} className="flex flex-wrap gap-4 justify-center">
       {['About', 'Projects', 'Blog', 'CV'].map(page => (
         <Link key={page} to={`/${page.toLowerCase()}`}
-          className="text-lg text-white/85 hover:text-[#ffc48a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffc48a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1b1a2b] transition-colors touch-manipulation">
+          className={`text-lg rounded-sm focus-visible:outline-none focus-visible:ring-2 transition-colors touch-manipulation ${INK[ink].link}`}>
           {page}
         </Link>
       ))}
@@ -37,15 +38,17 @@ export const SceneNavigation = () => {
 };
 
 export const StaticFallback = () => {
+  const [sky] = useState(skyNow);
+  const ink = INK[sky.ink];
   return (
-    <div className="w-full h-screen bg-[#1b1a2b] flex flex-col items-center justify-center px-6">
-      <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white mb-3 text-center">
+    <div style={{ background: skyBackground(sky) }} className="w-full h-screen flex flex-col items-center justify-center px-6">
+      <h1 className={`text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-3 text-center ${ink.title}`}>
         Bo-Yu Chen
       </h1>
-      <p className="text-white/70 font-mono text-sm sm:text-base tracking-wide mb-12">
+      <p className={`font-mono text-sm sm:text-base tracking-wide mb-12 ${ink.sub}`}>
         Researcher // Engineer // Builder
       </p>
-      <SceneNavigation />
+      <SceneNavigation ink={sky.ink} />
     </div>
   );
 };
