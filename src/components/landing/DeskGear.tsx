@@ -433,6 +433,7 @@ const Fader: React.FC<{ x: number; channel: number; initial: number; onDragChang
         <meshStandardMaterial color="#2a2c2f" roughness={0.8} />
       </mesh>
       <RoundedBox
+        userData={{ fader: channel }}
         args={[cm(1.35), cm(0.32), cm(0.85)]}
         radius={cm(0.1)}
         smoothness={3}
@@ -441,8 +442,9 @@ const Fader: React.FC<{ x: number; channel: number; initial: number; onDragChang
       >
         <meshStandardMaterial color="#6f7378" roughness={0.45} metalness={0.08} />
       </RoundedBox>
-      <mesh {...(bind() as any)} position={[0, SK_H + cm(0.7), FADER_Z]}>
-        <boxGeometry args={[cm(3.2), cm(1.8), FADER_TRAVEL + cm(2.4)]} />
+      <mesh {...(bind() as any)} position={[0, SK_H + cm(0.3), FADER_Z]}>
+        {/* No wider than the gap between channels, and low, or one fader takes the other's drag. */}
+        <boxGeometry args={[cm(2.5), cm(0.6), FADER_TRAVEL + cm(2.4)]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
     </group>

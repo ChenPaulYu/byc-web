@@ -156,7 +156,7 @@ try {
     });
 
   for (const rejectFlac of [false, true]) {
-    await check(rejectFlac ? 'unsupported FLAC decodes original WAV backups' : 'lossless audio stays below 3 MiB',
+    await check(rejectFlac ? 'unsupported FLAC decodes original WAV backups' : 'audio stays below 1.5 MiB',
       page => watchAudioDecodes(page, rejectFlac), async page => {
         await page.waitForFunction(() => window.decodedSamples >= 5);
         const media = await page.evaluate(() => performance.getEntriesByType('resource')
@@ -164,7 +164,7 @@ try {
           .map(resource => ({ name: resource.name, bytes: resource.decodedBodySize })));
         assert.equal(media.filter(resource => resource.name.endsWith('.flac')).length, 5);
         assert.equal(media.filter(resource => resource.name.endsWith('.wav')).length, rejectFlac ? 5 : 0);
-        if (!rejectFlac) assert.ok(media.reduce((sum, resource) => sum + resource.bytes, 0) < 3 * 1024 * 1024);
+        if (!rejectFlac) assert.ok(media.reduce((sum, resource) => sum + resource.bytes, 0) < 1.5 * 1024 * 1024);
         await navigation(page);
       });
   }
@@ -207,7 +207,14 @@ try {
     await navigation(page);
   });
 
-  await check('paused video does not upload duplicate frames', page => page.addInitScript(() => {
+  await check('missing room pictures fall back to the live-lit room',
+    page => page.route('**/dusk/**', route => route.abort()), async page => {
+      await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('[data-scene-loading]'));
+      await navigation(page);
+    });
+
+  // Only the live-lit fallback plays the video on the instrument's screen.
+  await check('paused video does not upload duplicate frames', async page => { await page.route('**/dusk/**', route => route.abort()); await page.addInitScript(() => {
     window.videoUploads = 0;
     window.sceneVideos = [];
     const create = document.createElement.bind(document);
@@ -223,7 +230,7 @@ try {
         return original.apply(this, args);
       };
     }
-  }), async page => {
+  }); }, async page => {
     await page.waitForFunction(() => window.videoUploads > 3);
     await page.evaluate(() => window.sceneVideos.forEach(video => video.pause()));
     // Allow the final decoded frame to upload before measuring a stationary video.
@@ -234,7 +241,10 @@ try {
     await navigation(page);
   });
 
-  await check('repeated entry releases graphics and video resources', page => page.addInitScript(() => {
+  for (const room of ['baked', 'live-lit']) {
+  await check(`repeated entry to the ${room} room releases graphics and video resources`, async page => {
+    if (room === 'live-lit') await page.route('**/dusk/**', route => route.abort());
+    await page.addInitScript(() => {
     window.graphicsContexts = [];
     window.sceneVideos = [];
     window.audioContexts = [];
@@ -257,10 +267,10 @@ try {
         return context;
       },
     });
-  }), async page => {
+  }); }, async page => {
     for (let visit = 0; visit < 3; visit++) {
       await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('[data-scene-loading]'));
-      await page.waitForFunction(() => window.sceneVideos.some(video => video.readyState >= 2 && !video.paused));
+      if (room === 'live-lit') await page.waitForFunction(() => window.sceneVideos.some(video => video.readyState >= 2 && !video.paused));
       await navigation(page);
       await page.waitForFunction(() => window.graphicsContexts.every(context => context.isContextLost())
         && window.sceneVideos.every(video => video.paused && video.getAttribute('src') === null)
@@ -273,6 +283,7 @@ try {
       }
     }
   });
+  }
 } finally {
   await browser.close();
 }

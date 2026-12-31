@@ -16,13 +16,13 @@ export const WelcomeScreen: React.FC<{ onEnter: () => void; onIntent?: () => voi
     data-scene-loading={loading ? '' : undefined}
     inert={fadeOut}
     aria-hidden={fadeOut}
-    className={`absolute inset-0 z-30 bg-[#f9fafb] flex flex-col items-center justify-center select-none transition-opacity duration-500 motion-reduce:transition-none ${loading ? '' : 'cursor-pointer'} ${fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+    className={`absolute inset-0 z-30 bg-[#1b1a2b] flex flex-col items-center justify-center select-none transition-opacity duration-500 motion-reduce:transition-none ${loading ? '' : 'cursor-pointer'} ${fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
     onClick={loading ? undefined : onEnter}
   >
-    <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-neutral-900 mb-3">
+    <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white mb-3">
       Bo-Yu Chen
     </h1>
-    <p className="text-neutral-500 font-mono text-sm sm:text-base tracking-wide mb-10">
+    <p className="text-white/70 font-mono text-sm sm:text-base tracking-wide mb-10">
       Researcher // Engineer // Builder
     </p>
 
@@ -33,7 +33,7 @@ export const WelcomeScreen: React.FC<{ onEnter: () => void; onIntent?: () => voi
       onClick={onEnter}
       disabled={loading}
       aria-label="Enter the interactive scene"
-      className="group flex items-center gap-3 px-6 py-3 rounded-full border border-neutral-300 text-neutral-600 hover:border-neutral-900 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f9fafb] transition-all duration-300"
+      className="group flex items-center gap-3 px-6 py-3 rounded-full border border-white/40 text-white/85 hover:border-white hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffc48a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1b1a2b] transition-all duration-300"
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" className="group-hover:scale-110 transition-transform" aria-hidden="true">
         <polygon points="3,1 13,8 3,15" />

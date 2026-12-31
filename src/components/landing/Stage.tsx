@@ -182,7 +182,7 @@ const Desk: React.FC<{ onOverview?: (event: { clientX: number; clientY: number }
 
 
 
-const useBackdrop = () => {
+const useBackdrop = (shown: boolean) => {
   const { scene } = useThree();
   const texture = useDisposable(() => {
     const canvas = document.createElement('canvas');
@@ -201,12 +201,12 @@ const useBackdrop = () => {
   });
 
   useEffect(() => {
-    if (!texture) return;
+    if (!texture || !shown) return;
     const previous = scene.background;
     scene.background = texture;
     // Disposal belongs to useDisposable; this effect only owns the assignment.
     return () => { scene.background = previous; };
-  }, [scene, texture]);
+  }, [scene, texture, shown]);
 };
 
 const Football: React.FC<{ onFocus?: FocusHandler; focusDistance: number }> = ({ onFocus, focusDistance }) => {
@@ -234,10 +234,12 @@ const StageComponent: React.FC<{
   onOverview?: (event: { clientX: number; clientY: number }) => void;
   onFocus?: FocusHandler;
   footballDistance: number;
+  /** Day sky behind the window; off while the baked room brings its own street. */
+  backdrop?: boolean;
   ceilingOn: boolean;
   onCeilingToggle: (event: { clientX: number; clientY: number }) => void;
-}> = ({ onOverview, onFocus, footballDistance, ceilingOn, onCeilingToggle }) => {
-  useBackdrop();
+}> = ({ onOverview, onFocus, footballDistance, backdrop = true, ceilingOn, onCeilingToggle }) => {
+  useBackdrop(backdrop);
   const room = useDisposable(() => createRoom(FLOOR_Y, DESK_TOP_Y));
   useEffect(() => { if (room) setCeilingLamp(room, ceilingOn); }, [room, ceilingOn]);
   // The floor is FLOOR_Y, the same constant the legs stand on. It used to be worked out here a

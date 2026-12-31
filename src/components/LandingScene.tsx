@@ -2,7 +2,7 @@
  * Hosts the instrument after Power on: frame readiness, GPU failure recovery, camera behavior,
  * ceiling-light state and navigation overlay. Optional media never gates the room's first frame.
  * Reads: the composed landing-scene modules (stage, MPC, overlays, shot.ts for the authored
- * camera frame, room.ts for the light palette, captions.ts for object introductions);
+ * camera frame, DuskRoom.tsx for the baked room, room.ts for the fallback's light palette, captions.ts for object introductions);
  * writes: navigation and focus state. The welcome gate lives in Home
  * so this module — and three.js — stay out of the first
  * paint.
@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { Environment, Lightformer } from '@react-three/drei';
 import { useNavigate } from 'react-router-dom';
 import { FocusAnchor, FocusCaption } from './landing/overlays';
+import { DuskRoom, loadDuskRoom } from './landing/DuskRoom';
 import { CanvasErrorBoundary, StaticFallback } from './landing/fallback';
 import { SceneLifecycle } from './landing/SceneLifecycle';
 import { Stage, DESK_TOP_Y, FLOOR_Y } from './landing/Stage';
@@ -40,6 +41,16 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
     return () => host.removeEventListener('webglcontextlost', handleUnavailable, true);
   }, [handleUnavailable]);
   const game = useEchoGame();
+  // The baked room is the homepage; the live-lit one behind it stands in if its files cannot load.
+  const [baked, setBaked] = useState<THREE.Group | 'failed' | null>(null);
+  const dusk = baked !== 'failed';
+  const liveMpc = useRef<THREE.Group>(null);
+  const loadRoom = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
+    loadDuskRoom(gl).then(setBaked, error => {
+      console.warn('The baked room could not load; showing the live-lit room.', error);
+      setBaked('failed');
+    });
+  }, []);
   const gameActive = game.state.phase !== 'idle';
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -145,6 +156,8 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
     game.start();
   };
 
+  const navLink = `text-sm sm:text-lg md:text-xl transition-colors font-normal touch-manipulation ${dusk ? 'text-white/90 hover:text-[#ffc48a]' : 'text-neutral-800 hover:text-blue-600'}`;
+
   if (unavailable) return <StaticFallback />;
 
   return (
@@ -153,22 +166,31 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
       ref={attachSceneHost}
       data-game-phase={game.state.phase}
       data-echo-cue={game.cue?.key ?? ''}
-      className="w-full h-screen relative bg-[#f9fafb] overflow-hidden"
+      className="w-full h-screen relative bg-[#1b1a2b] overflow-hidden"
       onPointerDown={(e) => { didExploreRef.current = false; pointerDownAt.current = { x: e.clientX, y: e.clientY }; }}
     >
       <Canvas
         frameloop="always"
         shadows={{ type: THREE.PCFShadowMap }}
         camera={{ position: opening.position, fov: opening.fov, near: opening.near, far: opening.far }}
+        onCreated={loadRoom}
         dpr={[1, 1.5]} // Limit pixel ratio for performance
         onPointerLeave={() => { document.body.style.cursor = 'auto'; }}
         // Neutral, not ACESFilmic. ACES is built for cinematic HDR contrast and desaturates
         // light surfaces — on a near-white set that shows up as a grey, muddy wash.
         gl={{ toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.06 }}
       >
-        <SceneLifecycle onReady={onReady} />
+        {baked && <SceneLifecycle onReady={onReady} />}
         <color attach="background" args={['#f9fafb']} />
 
+        {baked && baked !== 'failed' && <DuskRoom room={baked} live={liveMpc} lightsOn={ceilingOn} />}
+        {/* Only the live MPC parts and the avatar are lit here; the room carries its own light. */}
+        {dusk && <>
+          <ambientLight intensity={0.55} color="#a9a3d6" />
+          <directionalLight position={[16, 9, 2]} intensity={2.1} color="#ffb070" />
+          <directionalLight position={[-18, 9, 6]} intensity={0.7} color="#9aa4ff" />
+        </>}
+        {!dusk && <>
         {/* Broad daylight lifts the room; a single directional shadow retains contact/depth. */}
         <ambientLight intensity={ROOM.lighting.ambient * (ceilingOn ? 1 : 0.6)} color={ROOM.cool} />
         <directionalLight
@@ -187,6 +209,8 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         <directionalLight position={[14, 8, 10]} intensity={ROOM.lighting.bounce * (ceilingOn ? 1 : 0.25)} color={ROOM.warm} />
         <pointLight position={ROOM.lamp} color={ROOM.warm} intensity={ROOM.lighting.lamp} distance={26} decay={2} />
 
+        </>}
+
         <RoomControls
           controlsRef={controlsRef}
           target={opening.target}
@@ -204,15 +228,23 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         />
         <FocusAnchor popupRef={popupRef} anchorRef={captionAnchorRef} haloRef={captionHaloRef} />
 
+        {/* The avatar and samples start after the room, so they never share a slow line with it. */}
+        {baked && <>
+        <group visible={!dusk}>
         <Stage
           onOverview={handleOverview}
           onFocus={focusOn}
           footballDistance={FOOTBALL_FOCUS_DISTANCE}
+          backdrop={!dusk}
           ceilingOn={ceilingOn}
           onCeilingToggle={event => { if (!wasADrag(event)) setCeilingOn(on => !on); }}
         />
         <DeskGear onDragChange={setIsDragging} onFocus={focusOn} />
-        <Mpc onDragChange={setIsDragging} entered onFocus={focusOn} game={{ active: gameActive, phase: game.state.phase, cue: game.cue, onPad: game.onPad, onChallenge: event => { if (!wasADrag(event)) { if (gameActive) resetToOverview(); else startGame(); } } }} />
+        </group>
+        <group ref={liveMpc}>
+        <Mpc still={dusk} onDragChange={setIsDragging} entered onFocus={focusOn} game={{ active: gameActive, phase: game.state.phase, cue: game.cue, onPad: game.onPad, onChallenge: event => { if (!wasADrag(event)) { if (gameActive) resetToOverview(); else startGame(); } } }} />
+        </group>
+        </>}
         {!gameActive && sketchMode && (
           <SketchLayer mode={sketchMode} reducedMotion={reducedMotion} />
         )}
@@ -223,7 +255,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
             the critical path of how the homepage is lit, and a downloaded asset besides.
             Lightformers cost nothing to fetch and can be tuned to this scene's near-white
             palette instead of to a photograph of a city. */}
-        <Environment resolution={256}>
+        <Environment key={dusk ? 'dusk' : 'day'} resolution={256} environmentIntensity={dusk ? 0.3 : 1}>
           <Lightformer form="rect" intensity={ROOM.lighting.windowReflection} color={ROOM.cool} scale={[14, 18, 1]} position={[-18, 10, 6]} target={[0, -2, 0]} />
           <Lightformer form="rect" intensity={ROOM.lighting.fillReflection} color={ROOM.warm} scale={[8, 7, 1]} position={[14, 8, 0]} target={[0, -2, 0]} />
         </Environment>
@@ -240,17 +272,17 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
       <div
         inert={isCameraClose || gameActive}
         aria-hidden={isCameraClose || gameActive}
-        className={`absolute inset-0 pointer-events-none p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-between bg-[linear-gradient(to_bottom,rgba(255,255,255,.92),transparent_27%,transparent_65%,rgba(255,255,255,.88))] transition-opacity duration-500 ${
+        className={`absolute inset-0 pointer-events-none p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-between ${dusk ? 'bg-[linear-gradient(to_bottom,rgba(16,12,22,.55),transparent_24%,transparent_78%,rgba(16,12,22,.45))]' : 'bg-[linear-gradient(to_bottom,rgba(255,255,255,.92),transparent_27%,transparent_65%,rgba(255,255,255,.88))]'} transition-opacity duration-500 ${
           isCameraClose || gameActive ? 'opacity-0' : 'opacity-100'
         }`}
       >
 
         {/* Header: Top Left */}
         <header className="z-10">
-          <h1 className="text-3xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold font-sans tracking-tight text-neutral-900 mb-1 sm:mb-2">
+          <h1 className={`text-3xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold font-sans tracking-tight mb-1 sm:mb-2 ${dusk ? 'text-white' : 'text-neutral-900'}`}>
             Bo-Yu Chen
           </h1>
-          <p className="text-neutral-600 font-mono text-xs sm:text-sm md:text-base tracking-wide">
+          <p className={`font-mono text-xs sm:text-sm md:text-base tracking-wide ${dusk ? 'text-white/90 [text-shadow:0_1px_6px_rgba(10,8,16,.95),0_0_14px_rgba(10,8,16,.8)]' : 'text-neutral-600'}`}>
             Researcher // Engineer // Builder
           </p>
         </header>
@@ -272,25 +304,25 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           >
             <button
               onClick={() => navigate('/about')}
-              className="text-sm sm:text-lg md:text-xl text-neutral-800 hover:text-blue-600 transition-colors font-normal touch-manipulation"
+              className={navLink}
             >
               About
             </button>
             <button
               onClick={() => navigate('/projects')}
-              className="text-sm sm:text-lg md:text-xl text-neutral-800 hover:text-blue-600 transition-colors font-normal touch-manipulation"
+              className={navLink}
             >
               Projects
             </button>
             <button
               onClick={() => navigate('/blog')}
-              className="text-sm sm:text-lg md:text-xl text-neutral-800 hover:text-blue-600 transition-colors font-normal touch-manipulation"
+              className={navLink}
             >
               Blog
             </button>
             <button
               onClick={() => navigate('/cv')}
-              className="text-sm sm:text-lg md:text-xl text-neutral-800 hover:text-blue-600 transition-colors font-normal touch-manipulation"
+              className={navLink}
             >
               CV
             </button>

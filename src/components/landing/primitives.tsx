@@ -85,7 +85,7 @@ export const VideoScreen: React.FC<{
   return (
     <group>
       {/* Video plane with correct aspect ratio */}
-      <mesh position={[0, 0.08, 0]} rotation={[-Math.PI / 2 + rotationX, rotationY, rotationZ]}>
+      <mesh position={[0, 0.092, 0]} rotation={[-Math.PI / 2 + rotationX, rotationY, rotationZ]}>
         <planeGeometry args={[width, depth]} />
         {videoTexture ? (
           <meshBasicMaterial
@@ -346,6 +346,7 @@ const PadComponent: React.FC<PadProps> = ({ position, size, triggerKey, color, o
   return (
     <RoundedBox
       ref={meshRef}
+      userData={{ pad: '1234qwerasdfzxcv'.indexOf(triggerKey) }}
       args={[size, height, size]}
       radius={0.03}
       smoothness={2}
@@ -364,6 +365,7 @@ export interface KnobProps {
   value?: number;
   onChange?: (val: number) => void;
   onDragChange?: (dragging: boolean) => void;
+  tone?: string;
 }
 
 const KNOB_TICKS = Array.from({ length: 11 }, (_, i) => {
@@ -376,7 +378,7 @@ const KNOB_TICKS = Array.from({ length: 11 }, (_, i) => {
   };
 });
 
-export const Knob: React.FC<KnobProps> = ({ position, value = 0, onChange, onDragChange }) => {
+export const Knob: React.FC<KnobProps> = ({ position, value = 0, onChange, onDragChange, tone = '#374151' }) => {
   const [hovered, setHover] = useState(false);
   // Eleven identical, stationary tick marks share one draw call. Preserve their exact
   // geometry and transforms; hover/drag events still bubble to this knob's group.
@@ -434,7 +436,7 @@ export const Knob: React.FC<KnobProps> = ({ position, value = 0, onChange, onDra
       <mesh position={[0, 0.155, 0]} rotation={[0, rotation, 0]}>
         <cylinderGeometry args={[0.24, 0.26, 0.24, 32]} />
         <meshStandardMaterial
-          color={hovered ? "#4b5563" : "#374151"}
+          color={hovered ? (tone === "#374151" ? "#4b5563" : "#e4e1da") : tone}
           roughness={0.56}
           metalness={0.18}
         />
@@ -442,7 +444,7 @@ export const Knob: React.FC<KnobProps> = ({ position, value = 0, onChange, onDra
         {/* Indicator Line - Positioned at -Z (Up/12 o'clock) */}
         <mesh position={[0, 0.13, -0.12]}>
           <boxGeometry args={[0.04, 0.01, 0.08]} />
-          <meshStandardMaterial color={hovered ? "#60a5fa" : "white"} />
+          <meshStandardMaterial color={hovered ? "#60a5fa" : tone === "#374151" ? "white" : "#3a3a3e"} />
         </mesh>
       </mesh>
 

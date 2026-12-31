@@ -72,10 +72,20 @@ export interface MpcProps {
   onDragChange: (dragging: boolean) => void;
   entered?: boolean;
   onFocus?: FocusHandler;
+  /** The body is part of the baked room; only what moves is drawn here. */
+  still?: boolean;
   game?: { active: boolean; phase: EchoPhase; cue: PadCue | null; onPad: (key: string) => void; onChallenge: (event: { clientX: number; clientY: number }) => void };
 }
 
-const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
+/** Where the live parts sit on the baked MPC Sample, in the instrument's own space (measured off its picture). */
+const SAMPLE = {
+  pad: (i: number): [number, number, number] => [-1.351 + 0.9121 * (i % 4), 0.1, -0.627 + 0.9145 * Math.floor(i / 4)],
+  screen: [0.051, 0.02, -3.198] as [number, number, number],
+  knobs: [[-1.339, 0, -1.639], [0.024, 0, -1.639], [1.398, 0, -1.639], [-2.707, 0.01, -3.346]] as [number, number, number][],
+  prev: [2.338, -0.01, 1.063], next: [3.064, -0.01, 1.063], stop: [2.326, -0.01, 2.282], play: [3.052, -0.01, 2.282],
+} as const;
+
+const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game, still = false }) => {
   // --- CENTRALIZED KEYBOARD HANDLING ---
   const padTriggersRef = useRef<Map<string, () => void>>(new Map());
   const root = useRef<THREE.Group>(null);
@@ -141,6 +151,7 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
       }}
     >
       {/* --- MPC CONTAINER (OUTER BOX) --- */}
+      <group visible={!still}>
       <RoundedBox args={[CONTAINER_WIDTH, 1, CONTAINER_DEPTH]} radius={0.08} smoothness={4} position={[0, -0.5, 0]} castShadow>
         <meshPhysicalMaterial color="#f3f4f6" roughness={0.38} metalness={0.12} clearcoat={0.18} clearcoatRoughness={0.45} />
       </RoundedBox>
@@ -161,14 +172,14 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
       </mesh>
 
       {/* --- COLUMN 1: PADS (2/4 = 50%) --- */}
-      <group position={[COL_PADS_X + positions.padsSectionX, 0, ROW_MAIN_Z + positions.padsSectionZ]}>
+      <group position={still ? [0, 0, 0] : [COL_PADS_X + positions.padsSectionX, 0, ROW_MAIN_Z + positions.padsSectionZ]}>
         {PAD_LAYOUT.map((pad, i) => {
           const row = Math.floor(i / 4);
 
           return (
             <Pad
               key={pad.key}
-              position={padPositions[i]}
+              position={still ? SAMPLE.pad(i) : padPositions[i]}
               size={positions.padSize}
               height={positions.padHeight}
               triggerKey={pad.key}
@@ -180,14 +191,16 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
           );
         })}
       </group>
+      </group>
 
       {/* --- COLUMN 2: SCREEN (1.5/4 = 37.5%) --- */}
-      <group position={[COL_SCREEN_X + positions.screenSectionX, 0, ROW_MAIN_Z + positions.screenSectionZ]}>
+      <group position={still ? [0, 0, 0] : [COL_SCREEN_X + positions.screenSectionX, 0, ROW_MAIN_Z + positions.screenSectionZ]}>
         {/* The screen plays a video rather than drawing the spectrum. A live readout was built
             and reverted: it deleted the asset and tied the machine's one saturated element to
             what the visitor was doing, but the owner prefers this. Media loads locally without
             holding the room's loading overlay open. */}
-        <group position={[0, 0, -0.8]}>
+        <group position={still ? SAMPLE.screen : [0, 0, -0.8]} scale={still ? 0.62 : 1}>
+          {!still && (
           <Suspense fallback={
             <RoundedBox args={[positions.screenWidth, positions.screenHeight, positions.screenDepth]} radius={0.08} position={[0, 0.08, 0]} receiveShadow>
               <meshStandardMaterial color="#d1fae5" roughness={0.2} />
@@ -203,6 +216,7 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
               rotationZ={positions.videoRotationZ}
             />
           </Suspense>
+          )}
 
           {/* The avatar is projected out of the screen once the visitor is in, rather than
               already standing there when the lights come up. */}
@@ -226,9 +240,9 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
         </group>
 
         {/* Transport Buttons */}
-        <group position={[0, 0, positions.buttonsOffsetZ]}>
+        <group position={still ? [0, 0, 0] : [0, 0, positions.buttonsOffsetZ]}>
           <MpcButton
-            position={[-1.5 * positions.buttonSpacing, 0, 0]}
+            position={still ? [...SAMPLE.prev] : [-1.5 * positions.buttonSpacing, 0, 0]}
             width={positions.buttonWidth}
             height={positions.buttonHeight}
             label="PREV"
@@ -237,7 +251,7 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
             isActive={activeBtn === 'PREV'}
           />
           <MpcButton
-            position={[-0.5 * positions.buttonSpacing, 0, 0]}
+            position={still ? [...SAMPLE.next] : [-0.5 * positions.buttonSpacing, 0, 0]}
             width={positions.buttonWidth}
             height={positions.buttonHeight}
             label="NXT"
@@ -246,7 +260,7 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
             isActive={activeBtn === 'NXT'}
           />
           <MpcButton
-            position={[0.5 * positions.buttonSpacing, 0, 0]}
+            position={still ? [...SAMPLE.stop] : [0.5 * positions.buttonSpacing, 0, 0]}
             width={positions.buttonWidth}
             height={positions.buttonHeight}
             label="STOP"
@@ -255,7 +269,7 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
             isActive={activeBtn === 'STOP'}
           />
           <MpcButton
-            position={[1.5 * positions.buttonSpacing, 0, 0]}
+            position={still ? [...SAMPLE.play] : [1.5 * positions.buttonSpacing, 0, 0]}
             width={positions.buttonWidth}
             height={positions.buttonHeight}
             label="PLAY"
@@ -267,10 +281,11 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game }) => {
       </group>
 
       {/* --- COLUMN 3: KNOBS (0.5/4 = 12.5%) --- */}
-      <group position={[COL_KNOBS_X, 0, ROW_MAIN_Z]}>
+      <group position={still ? [0, 0, 0] : [COL_KNOBS_X, 0, ROW_MAIN_Z]}>
         {KNOB_MULTIPLIERS.map((multiplier, i) => (
-          <group key={i} position={[0, 0, multiplier * positions.knobSpacing]}>
+          <group key={i} position={still ? SAMPLE.knobs[i] : [0, 0, multiplier * positions.knobSpacing]}>
             <Knob
+              tone={still ? '#cbc8c1' : undefined}
               position={[0, 0, 0]}
               value={knobValues[i]}
               onChange={(val) => {

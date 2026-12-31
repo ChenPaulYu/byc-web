@@ -31,16 +31,20 @@ npm run build
 npm run build:cvpdf
 ```
 
-The homepage samples use lossless FLAC copies to reduce downloads, with same-name WAV masters
+The homepage samples use 16-bit FLAC copies to reduce downloads, with same-name WAV masters
 as playback fallbacks. After editing a configured WAV master, run `npm run samples:encode`
-(requires FFmpeg). The command verifies identical decoded audio; commit both files and choose
-the `.flac` filename in `public/mpc.config.json` or MPC Assets. Normal builds use the committed
-assets and do not require FFmpeg. New uploads keep the explicitly selected filename.
+(requires FFmpeg). The command checks each copy keeps the master's length and stays within 16-bit
+rounding of it; commit both files and choose the `.flac` filename in `public/mpc.config.json` or
+MPC Assets. Normal builds use the committed assets and do not require FFmpeg. New uploads keep
+the explicitly selected filename.
 
-Production builds also losslessly pack `dist/model.glb` with the existing loader's meshopt
-decoder. Every reconstructed buffer view is checked against the source before writing the
-packed file. `public/model.glb`, embedded image bytes and animation data remain unchanged;
+`public/model.glb` ships already compressed (WebP textures at 512 px, meshopt geometry). A model
+uploaded through the admin is packed losslessly into `dist/model.glb` by the production build;
 already-compressed models are left as supplied.
+
+The homepage room is drawn from `public/dusk`: `room.glb` holds the shapes and one picture per
+group carries the light, rendered in Blender; `out.webp` is the view from the window. If they
+cannot load, the live-lit room in `Stage.tsx` and `DeskGear.tsx` is shown instead.
 
 ### Admin Dashboard
 

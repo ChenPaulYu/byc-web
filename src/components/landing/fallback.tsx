@@ -28,7 +28,7 @@ export const SceneNavigation = () => {
     <nav aria-label="Site navigation" onClick={event => event.stopPropagation()} className="flex flex-wrap gap-4 justify-center">
       {['About', 'Projects', 'Blog', 'CV'].map(page => (
         <Link key={page} to={`/${page.toLowerCase()}`}
-          className="text-lg text-neutral-800 hover:text-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 transition-colors touch-manipulation">
+          className="text-lg text-white/85 hover:text-[#ffc48a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffc48a] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1b1a2b] transition-colors touch-manipulation">
           {page}
         </Link>
       ))}
@@ -38,11 +38,11 @@ export const SceneNavigation = () => {
 
 export const StaticFallback = () => {
   return (
-    <div className="w-full h-screen bg-[#f9fafb] flex flex-col items-center justify-center px-6">
-      <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-neutral-900 mb-3 text-center">
+    <div className="w-full h-screen bg-[#1b1a2b] flex flex-col items-center justify-center px-6">
+      <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white mb-3 text-center">
         Bo-Yu Chen
       </h1>
-      <p className="text-neutral-500 font-mono text-sm sm:text-base tracking-wide mb-12">
+      <p className="text-white/70 font-mono text-sm sm:text-base tracking-wide mb-12">
         Researcher // Engineer // Builder
       </p>
       <SceneNavigation />

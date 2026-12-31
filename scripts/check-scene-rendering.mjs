@@ -1,4 +1,5 @@
-/** Measure actual scene draws and compare cached shadows with a fresh render after mutations.
+/** Measure the baked room's draws and moving parts, then the live-lit room that stands in for it:
+ * its draws, and its cached shadows against a fresh render after mutations.
  * Requires npm run dev. CHROME_PATH selects an installed browser.
  */
 import assert from 'node:assert/strict';
@@ -11,20 +12,53 @@ const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
+const url = process.env.SCENE_URL ?? 'http://127.0.0.1:3000';
 const frames = count => page.evaluate(count => new Promise(resolve => {
   const tick = () => --count ? requestAnimationFrame(tick) : resolve();
   requestAnimationFrame(tick);
 }), count);
 
-try {
-  await page.goto(process.env.SCENE_URL ?? 'http://127.0.0.1:3000', { waitUntil: 'domcontentloaded' });
+async function enter() {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Enter the interactive scene' }).click();
   await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('[data-scene-loading]'));
   await page.evaluate(async () => {
-    const url = performance.getEntriesByType('resource').find(r => r.name.includes('/@react-three_fiber.js')).name;
-    const { _roots } = await import(url);
+    const fiber = performance.getEntriesByType('resource').find(r => r.name.includes('/@react-three_fiber.js')).name;
+    const { _roots } = await import(fiber);
     window.sceneState = [..._roots.values()][0].store.getState();
   });
+}
+
+try {
+  await enter();
+  await page.waitForFunction(() => window.sceneState.scene.getObjectByName('fader0'));
+  await frames(30);
+  const baked = await page.evaluate(() => {
+    const { scene, gl, advance, clock } = window.sceneState;
+    const visible = object => { for (let at = object; at; at = at.parent) if (!at.visible) return false; return true; };
+    const shown = name => { const object = scene.getObjectByName(name); return Boolean(object && visible(object)); };
+    const caps = [0, 1].map(channel => {
+      let live; scene.traverse(object => { if (object.userData.fader === channel) live = object; });
+      const cap = scene.getObjectByName(`fader${channel}`), before = cap.position.clone();
+      live.position.z += 0.1;
+      advance(clock.elapsedTime + 0.016);
+      const moved = cap.position.distanceTo(before);
+      live.position.z -= 0.1;
+      return moved;
+    });
+    return { calls: gl.info.render.calls, room: shown('back'), street: shown('out'), caps };
+  });
+  console.log('baked room:', baked);
+  assert.ok(baked.room && baked.street, 'The baked room and the view outside must be shown');
+  assert.ok(baked.calls <= 70, `The baked room must stay a handful of draws: ${baked.calls}`);
+  assert.ok(baked.caps.every(moved => Math.abs(moved - 0.1) < 0.01), 'Mixer caps must follow the live faders');
+  if (process.env.SAVE_SCENE_PATH) await page.screenshot({ path: process.env.SAVE_SCENE_PATH });
+  console.log('PASS baked room: few draws, faders follow');
+
+  // Without its files the live-lit room must appear; the rest of this gate measures that room.
+  await page.route('**/dusk/**', route => route.abort());
+  await enter();
+  assert.equal(await page.evaluate(() => Boolean(window.sceneState.scene.getObjectByName('back'))), false);
   await page.waitForFunction(() => window.sceneState.scene.getObjectByName('avaturn_body'));
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -54,7 +88,6 @@ try {
   console.log('30 idle frames:', idle);
   assert.equal(idle.shadow, 0, 'Unchanged opaque geometry must reuse its existing shadow map');
   assert.ok(idle.mainPerFrame <= 190, 'Static detail must stay batched (baseline before tick batching: 219)');
-  if (process.env.SAVE_SCENE_PATH) await page.screenshot({ path: process.env.SAVE_SCENE_PATH });
   if (process.env.SCENE_REFERENCE) {
     const before = PNG.sync.read(readFileSync(process.env.SCENE_REFERENCE));
     const after = PNG.sync.read(await page.screenshot());
@@ -66,7 +99,9 @@ try {
   for (const mutation of ['move', 'hide', 'show', 'light', 'camera']) {
     await page.evaluate(mutation => {
       const { scene, camera } = window.sceneState;
-      const desk = scene.children.flatMap(group => group.children).find(object => object.castShadow);
+      // The instrument's own case: large, still and close to the light.
+      let desk;
+      scene.getObjectByName('echo-avatar').parent.parent.parent.traverse(object => { if (!desk && object.castShadow) desk = object; });
       window.testCaster ??= desk;
       if (mutation === 'move') window.testCaster.position.x += 2;
       if (mutation === 'hide') window.testCaster.visible = false;
