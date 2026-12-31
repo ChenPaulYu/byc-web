@@ -17,7 +17,8 @@ import type { CaptionSubject } from './captions';
 const FADE_OUT_FRACTION = 0.58;
 const RESTORE_FRACTION = 0.68;
 
-const FLIGHT_SECONDS = 0.7;
+/** Moving to something takes as long as the way is far, like getting up and going over. */
+const flightSeconds = (distance: number) => Math.min(1.7, Math.max(0.75, 0.55 + distance * 0.055));
 
 export interface FlightRequest {
   target: THREE.Vector3;
@@ -86,6 +87,7 @@ export function CameraDirector({ controlsRef, defaultDistance, onCloseChange, re
     toTarget: THREE.Vector3;
     fromFov: number;
     toFov: number;
+    seconds: number;
     elapsed: number;
   } | null>(null);
 
@@ -106,6 +108,7 @@ export function CameraDirector({ controlsRef, defaultDistance, onCloseChange, re
           request.distance,
         );
     controls.constrain(toPosition);
+    const seconds = flightSeconds(camera.position.distanceTo(toPosition));
     flight.current = {
       fromPosition: camera.position.clone(),
       fromTarget: controls.target.clone(),
@@ -113,7 +116,8 @@ export function CameraDirector({ controlsRef, defaultDistance, onCloseChange, re
       toTarget,
       fromFov: (camera as THREE.PerspectiveCamera).fov,
       toFov: request.fov ?? (camera as THREE.PerspectiveCamera).fov,
-      elapsed: reducedMotion ? FLIGHT_SECONDS : 0,
+      seconds,
+      elapsed: reducedMotion ? seconds : 0,
     };
   }, [request, camera, controlsRef, reducedMotion]);
 
@@ -123,8 +127,11 @@ export function CameraDirector({ controlsRef, defaultDistance, onCloseChange, re
     const controls = controlsRef.current;
     if (!controls) return;
     const cancel = () => { flight.current = null; };
+    // On foot again, nothing is being looked at closely any more.
+    const leave = () => { focused.current = false; };
     controls.addEventListener('start', cancel);
-    return () => controls.removeEventListener('start', cancel);
+    controls.addEventListener('walk', leave);
+    return () => { controls.removeEventListener('start', cancel); controls.removeEventListener('walk', leave); };
   }, [controlsRef]);
 
   useFrame((_, delta) => {
@@ -134,8 +141,8 @@ export function CameraDirector({ controlsRef, defaultDistance, onCloseChange, re
     const inFlight = flight.current;
     if (inFlight) {
       inFlight.elapsed += delta;
-      const t = Math.min(1, inFlight.elapsed / FLIGHT_SECONDS);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const t = Math.min(1, inFlight.elapsed / inFlight.seconds);
+      const eased = t * t * t * (t * (t * 6 - 15) + 10); // off gently, and down gently
       camera.position.lerpVectors(inFlight.fromPosition, inFlight.toPosition, eased);
       controls.target.lerpVectors(inFlight.fromTarget, inFlight.toTarget, eased);
       if (camera instanceof THREE.PerspectiveCamera && inFlight.fromFov !== inFlight.toFov) {

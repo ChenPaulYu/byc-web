@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { approach, cameraBounds, constrainEye, turnView } from './roomCamera';
+import { cameraBounds, constrainEye, turnView } from './roomCamera';
 import { authoredShot } from './shot';
 
 test('desktop, portrait and ultrawide shots start inside the room at human eye height', () => {
@@ -23,19 +23,6 @@ test('looking around rotates the view without orbiting the eye', () => {
   assert.ok(eye.equals(before));
   assert.ok(Math.abs(target.distanceTo(eye) - distance) < 1e-8);
   assert.ok(target.toArray().every(Number.isFinite));
-});
-
-test('wheel/pinch approach cannot leave the envelope and preserves viewing direction at its limits', () => {
-  const bounds = cameraBounds(-18, -2);
-  for (const direction of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
-    const eye = new THREE.Vector3(0, 8, 21), ray = new THREE.Vector3(...direction);
-    const target = eye.clone().addScaledVector(ray, 20);
-    approach(eye, target, 10000, bounds);
-    assert.ok(bounds.containsPoint(eye));
-    assert.ok(target.clone().sub(eye).normalize().distanceTo(ray) < 1e-8);
-    approach(eye, target, -10000, bounds);
-    assert.ok(bounds.containsPoint(eye));
-  }
 });
 
 test('object and game flight endpoints clamp inside, and their interpolated path stays inside', () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BALL_HOME, BALL_RADIUS, ground, roll, type Ball } from './ballPhysics';
+import { BALL_HOME, BALL_RADIUS, ground, kick, roll, type Ball } from './ballPhysics';
 
 const inRoom = ({ x, z }: Ball) => Math.abs(x) <= 21.12 - BALL_RADIUS + 1e-6 && z >= -9.62 + BALL_RADIUS - 1e-6 && z <= 39.62 - BALL_RADIUS + 1e-6;
 
@@ -28,4 +28,11 @@ test('a hand cannot pull it through a wall or into furniture', () => {
 test('it lies on the rug at home and on the floor by the door', () => {
   assert.equal(ground(BALL_HOME.x, BALL_HOME.z), 0.28);
   assert.equal(ground(8, 36), 0);
+});
+
+test('walking into the ball sends it on ahead, and standing by it does nothing', () => {
+  const ball = { ...BALL_HOME, vx: 0, vz: 0 };
+  assert.equal(kick(ball, { x: BALL_HOME.x, z: BALL_HOME.z + 2.5, vx: 0, vz: 0 }), 0);
+  assert.ok(kick(ball, { x: BALL_HOME.x, z: BALL_HOME.z + 2.5, vx: 0, vz: -10 }) > 9);
+  assert.ok(ball.vz < -10 && Math.abs(ball.vx) < 1e-6);
 });

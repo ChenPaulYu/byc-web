@@ -50,7 +50,8 @@ such as `?time=17:30` shows another. Each picture comes as AVIF in a small size 
 room with, a medium one for phones and a full one; WebP copies serve browsers without AVIF. The chair is lit at four
 quarter turns, `ball` and `floor` hold the light the football takes from its place. `*-shade`
 holds the light left when the window blind is down, and `public/sounds/blind.m4a` its sounds;
-those and the voices of the two toys (`pals.m4a`) were generated with OpenAI audio. If the room cannot load, the live-lit room in `Stage.tsx` and
+those, the voices of the two toys (`pals.m4a`) and the footsteps (`steps.m4a`) were generated with
+OpenAI audio. Visitors walk: a tap on the floor, the wheel, a pinch or the up and down arrows (`walk.ts`). If the room cannot load, the live-lit room in `Stage.tsx` and
 `DeskGear.tsx` is shown instead.
 
 ### Admin Dashboard

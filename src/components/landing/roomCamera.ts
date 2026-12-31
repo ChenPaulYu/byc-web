@@ -28,19 +28,11 @@ export function turnView(eye: THREE.Vector3, target: THREE.Vector3, yawDelta: nu
     .multiplyScalar(radius).add(eye);
 }
 
-/** Translating target by the actual (clamped) eye delta avoids a turn when reaching a wall. */
-export function approach(eye: THREE.Vector3, target: THREE.Vector3, distance: number, bounds: THREE.Box3) {
-  const before = eye.clone();
-  eye.addScaledVector(target.clone().sub(eye).normalize(), distance);
-  constrainEye(eye, bounds);
-  target.add(eye.clone().sub(before));
-}
-
 /** Minimal flight seam; no dependency on a particular third-party orbit controller. */
 export interface RoomControlHandle {
   target: THREE.Vector3;
   update(): void;
   constrain(eye: THREE.Vector3): THREE.Vector3;
-  addEventListener(type: 'start', listener: () => void): void;
-  removeEventListener(type: 'start', listener: () => void): void;
+  addEventListener(type: 'start' | 'walk', listener: () => void): void;
+  removeEventListener(type: 'start' | 'walk', listener: () => void): void;
 }

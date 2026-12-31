@@ -74,6 +74,18 @@ export function roll(ball: Ball, seconds: number, hand: { x: number; z: number }
   }
 }
 
+/** Someone walks into it. Returns how hard, 0 if they do not touch. */
+export function kick(ball: Ball, foot: { x: number; z: number; vx: number; vz: number }): number {
+  const dx = ball.x - foot.x, dz = ball.z - foot.z, distance = Math.hypot(dx, dz) || 1e-6, depth = BALL_RADIUS + 1.1 - distance;
+  if (depth <= 0) return 0;
+  const nx = dx / distance, nz = dz / distance;
+  const into = (foot.vx - ball.vx) * nx + (foot.vz - ball.vz) * nz;
+  if (into <= 0) return 0;
+  ball.vx += into * 1.7 * nx;
+  ball.vz += into * 1.7 * nz;
+  return into;
+}
+
 /** Height of what it lies on, above the bare floor. */
 export function ground(x: number, z: number): number {
   const inside = Math.min(x - RUG.left, RUG.right - x, z - RUG.back, RUG.front - z);

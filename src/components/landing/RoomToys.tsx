@@ -10,10 +10,12 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useDrag } from '@use-gesture/react';
 import * as THREE from 'three';
-import { BALL_HOME, BALL_RADIUS, ground, roll, type Ball } from './ballPhysics';
+import { BALL_HOME, BALL_RADIUS, ground, kick, roll, type Ball } from './ballPhysics';
 import { pointerCursor, requestFocus, type FocusHandler } from './CameraDirector';
+import { kickSound } from './footsteps';
 import { holdView } from './holdView';
 import type { RoomPictures } from './roomPictures';
+import type { Visitor } from './walk';
 
 const FLOOR_Y = -18.04;
 /** Where the chair's column stands. */
@@ -81,7 +83,7 @@ function shadowTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-const Football: React.FC<ToyProps & { skin: THREE.Texture; onFocus?: FocusHandler; focusDistance: number }> = ({ pictures, skin, onDragChange, onFocus, focusDistance }) => {
+const Football: React.FC<ToyProps & { skin: THREE.Texture; onFocus?: FocusHandler; focusDistance: number; visitor: React.RefObject<Visitor | null> }> = ({ pictures, skin, visitor, onDragChange, onFocus, focusDistance }) => {
   const ball = useRef<Ball>({ ...BALL_HOME, vx: 0, vz: 0 });
   const hand = useRef<{ x: number; z: number } | null>(null);
   const root = useRef<THREE.Group>(null);
@@ -110,7 +112,8 @@ const Football: React.FC<ToyProps & { skin: THREE.Texture; onFocus?: FocusHandle
   }, { filterTaps: true, eventOptions: { passive: false } });
 
   useFrame((_, delta) => {
-    const state = ball.current;
+    const state = ball.current, foot = visitor.current;
+    if (foot && (foot.vx || foot.vz) && !hand.current) { const hard = kick(state, foot); if (hard > 1.5) kickSound(Math.min(1, hard / 12)); }
     if (!hand.current && !state.vx && !state.vz) return;
     const { x, z } = state;
     roll(state, Math.min(delta, 0.05), hand.current);
@@ -137,9 +140,9 @@ const Football: React.FC<ToyProps & { skin: THREE.Texture; onFocus?: FocusHandle
   );
 };
 
-export const RoomToys: React.FC<ToyProps & { turn: THREE.Object3D; skin: THREE.Texture; onFocus?: FocusHandler; focusDistance: number }> = ({ turn, skin, onFocus, focusDistance, ...toy }) => (
+export const RoomToys: React.FC<ToyProps & { turn: THREE.Object3D; skin: THREE.Texture; onFocus?: FocusHandler; focusDistance: number; visitor: React.RefObject<Visitor | null> }> = ({ turn, skin, onFocus, focusDistance, visitor, ...toy }) => (
   <>
     <Chair {...toy} turn={turn} />
-    <Football {...toy} skin={skin} onFocus={onFocus} focusDistance={focusDistance} />
+    <Football {...toy} skin={skin} onFocus={onFocus} focusDistance={focusDistance} visitor={visitor} />
   </>
 );

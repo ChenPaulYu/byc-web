@@ -25,6 +25,7 @@ import { ROOM } from './landing/room';
 import { SketchLayer } from './landing/SketchLayer';
 import { RoomControls } from './landing/RoomControls';
 import { cameraBounds, type RoomControlHandle } from './landing/roomCamera';
+import type { Visitor } from './landing/walk';
 import { useEchoGame } from './landing/EchoGame';
 import { CameraDirector, type FlightRequest } from './landing/CameraDirector';
 import { authoredShot, CAPTION_HALO, FOOTBALL_FOCUS_DISTANCE } from './landing/shot';
@@ -104,6 +105,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   const handleExplore = useCallback(() => { didExploreRef.current = true; setHasExplored(true); }, []);
 
   // True while the camera is close enough that the scene reaches the page's own text.
+  const visitor = useRef<Visitor | null>(null);
   const [isCameraClose, setIsCameraClose] = useState(false);
   const [ceilingOn, setCeilingOn] = useState(true);
   const [flight, setFlight] = useState<FlightRequest | null>(null);
@@ -181,6 +183,13 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
     captionHaloRef.current = 0;
   }, [shot, game.exit]);
 
+  const handleWalk = useCallback(() => {
+    setSketchMode(null);
+    setCaptionSubject(null);
+    captionAnchorRef.current = null;
+    captionHaloRef.current = 0;
+  }, []);
+
   const startGame = () => {
     setSketchMode(null);
     setCaptionSubject(null);
@@ -221,7 +230,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         {baked && <SceneLifecycle onReady={onReady} />}
         <color attach="background" args={[background]} />
 
-        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} light={light} lightsOn={ceilingOn} onFocus={focusOn} ballDistance={FOOTBALL_FOCUS_DISTANCE}
+        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} light={light} lightsOn={ceilingOn} onFocus={focusOn} ballDistance={FOOTBALL_FOCUS_DISTANCE} visitor={visitor}
           reducedMotion={reducedMotion} onDragChange={setIsDragging} wasADrag={wasADrag} />}
         {isBaked && <>
           <ambientLight intensity={live.ambient[0]} color={live.ambient[1]} />
@@ -254,7 +263,13 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           target={opening.target}
           bounds={bounds}
           enabled={!isDragging}
+          canWalk={!gameActive}
           onExplore={handleExplore}
+          onWalk={handleWalk}
+          floorY={FLOOR_Y}
+          reducedMotion={reducedMotion}
+          visitor={visitor}
+          wasADrag={wasADrag}
         />
 
         <CameraDirector

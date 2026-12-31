@@ -21,6 +21,7 @@ import { PICTURES, RoomPictures, type PictureName } from './roomPictures';
 import type { FocusHandler } from './CameraDirector';
 import type { RoomLight } from './timeOfDay';
 import { CHAIR_AXIS, RoomToys } from './RoomToys';
+import type { Visitor } from './walk';
 import { WindowBlind, foldable, type BlindState } from './WindowBlind';
 
 const LIT = new THREE.Color('#ffffff');
@@ -181,7 +182,8 @@ export const BakedRoom: React.FC<{
   lightsOn: boolean;
   onFocus?: FocusHandler;
   ballDistance: number;
-} & Omit<React.ComponentProps<typeof WindowBlind>, 'room' | 'state'>> = ({ room, live, light, lightsOn, onFocus, ballDistance, ...blind }) => {
+  visitor: React.RefObject<Visitor | null>;
+} & Omit<React.ComponentProps<typeof WindowBlind>, 'room' | 'state'>> = ({ room, live, light, lightsOn, onFocus, ballDistance, visitor, ...blind }) => {
   const { scene } = useThree();
   const pads = useMemo(() => Array.from({ length: 16 }, (_, i) => {
     const mesh = room.getObjectByName(`pad${String(i).padStart(2, '0')}`) as THREE.Mesh;
@@ -248,7 +250,7 @@ export const BakedRoom: React.FC<{
   return (
     <>
       <primitive object={room} />
-      <RoomToys pictures={pictures} turn={chair} skin={ballSkin} onDragChange={blind.onDragChange} onFocus={onFocus} focusDistance={ballDistance} />
+      <RoomToys pictures={pictures} turn={chair} skin={ballSkin} onDragChange={blind.onDragChange} onFocus={onFocus} focusDistance={ballDistance} visitor={visitor} />
       <DeskPals bodies={pals} reducedMotion={blind.reducedMotion} onDragChange={blind.onDragChange} />
       <WindowBlind room={room} state={blindState} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />
