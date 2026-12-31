@@ -13,9 +13,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DuskBlind, foldable, newShade, shadeable, type BlindState, type Drop } from './DuskBlind';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out'] as const;
 /** Pictures that lose light when the blind comes down. */
@@ -25,7 +25,27 @@ const LIT = new THREE.Color('#ffffff');
 const DIMMED = new THREE.Color('#6a6a86');
 /** Small pictures open the door, then the ones that suit this screen replace them. */
 type Size = 'small' | 'medium' | 'full';
-const pictureUrl = (name: string, size: Size) => `/dusk/${name}${size === 'full' ? '' : `-${size}`}.webp`;
+/** AVIF is a third smaller at the same error. Browsers without it get WebP, no larger than medium. */
+let avif = true;
+const pictureUrl = (name: string, size: Size) => {
+  const shown = !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
+  return `/dusk/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
+};
+
+/** Decoded off the main thread, so a large picture arriving late does not stop the room. */
+async function decodePicture(name: string, size: Size): Promise<ImageBitmap> {
+  const url = pictureUrl(name, size), wasAvif = avif;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const file = await response.blob();
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch (error) {
+    if (!wasAvif) throw error;
+    avif = false;
+    return decodePicture(name, size);
+  }
+}
 const PAD_REST_Y = 0.1;
 
 type PadMaterial = THREE.MeshBasicMaterial & { userData: { hit: { value: THREE.Color } } };
@@ -47,7 +67,10 @@ function padMaterial(source: THREE.MeshBasicMaterial): PadMaterial {
 }
 
 async function loadPicture(gl: THREE.WebGLRenderer, name: string, size: Size): Promise<THREE.Texture> {
-  const map = await new THREE.TextureLoader().loadAsync(pictureUrl(name, size));
+  const image = await decodePicture(name, size);
+  const map = new THREE.Texture(image);
+  map.addEventListener('dispose', () => image.close());
+  map.needsUpdate = true;
   map.flipY = false;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
@@ -58,10 +81,13 @@ async function loadPicture(gl: THREE.WebGLRenderer, name: string, size: Size): P
 }
 
 export async function loadDuskRoom(gl: THREE.WebGLRenderer): Promise<THREE.Group> {
+  const draco = new DRACOLoader().setDecoderPath('/draco/');
+  draco.preload(); // alongside the room, not after it
   const [gltf, ...maps] = await Promise.all([
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/dusk/room.glb'),
+    new GLTFLoader().setDRACOLoader(draco).loadAsync('/dusk/room.glb'),
     ...PICTURES.map(name => loadPicture(gl, name, 'small')),
   ]);
+  draco.dispose(); // its workers are not needed again
   const materials = new Map<string, THREE.MeshBasicMaterial>(PICTURES.map((name, i) => [
     name, new THREE.MeshBasicMaterial({ map: maps[i], side: THREE.DoubleSide, toneMapped: false }),
   ]));

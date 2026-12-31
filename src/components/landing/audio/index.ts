@@ -7,7 +7,7 @@
  * and neither has to learn the other's half.
  */
 
-import { engine } from './engine';
+import { engine, type RoomSlice, type RoomVoice } from './engine';
 
 export const resume = (): Promise<void> => engine.resume();
 export const suspend = (): Promise<void> => engine.suspend();
@@ -27,3 +27,6 @@ export const getChannelDisplayLevels = (): [number, number] => {
 export const loadPadSample = (key: string, filename: string): Promise<void> =>
   engine.loadPadSample(key, filename);
 export const loadBed = (filename: string): Promise<void> => engine.loadBed(filename);
+export type { RoomVoice } from './engine';
+export const loadRoomSound = (url: string): Promise<void> => engine.loadRoomSound(url);
+export const playRoomSound = (url: string, slice: RoomSlice): RoomVoice | null => engine.playRoomSound(url, slice);

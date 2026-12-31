@@ -25,7 +25,7 @@
 
 import { createImpulseResponse } from './impulse';
 import { noteToFrequency, playVoice } from './voice';
-import { loadSample } from './samples';
+import { fetchAudio, loadSample, loopRegion } from './samples';
 import { PAD_LAYOUT } from '../layout';
 
 const PAD_NOTE_BY_KEY = new Map<string, string>(PAD_LAYOUT.map(pad => [pad.key, pad.note]));
@@ -79,7 +79,14 @@ function buildDistortionCurve(amount: number): Float32Array {
   return curve;
 }
 
+/** A sound in the room that is playing. */
+export interface RoomVoice { setGain(value: number): void; fade(seconds: number): void }
+export interface RoomSlice { start: number; length: number; gain: number; rate?: number; loop?: boolean }
+
 class AudioEngine {
+  /** Things in the room, not instruments: they pass by the mixer, its effects and its meters. */
+  private roomSounds = new Map<string, AudioBuffer>();
+
   private ctx: AudioContext | null = null;
 
   // Two channel strips feeding one bus, which is what a two-channel mixer is. Pads and the
@@ -100,6 +107,7 @@ class AudioEngine {
 
   private padSamples = new Map<string, AudioBuffer>();
   private bedBuffer: AudioBuffer | null = null;
+  private bedRegion: { start: number; end: number } | null = null;
   private bedSource: AudioBufferSourceNode | null = null;
   // Asking for the bed and being able to play it are separate moments: the POWER ON click can
   // easily land before the loop has finished decoding. Without remembering the request, that
@@ -269,9 +277,11 @@ class AudioEngine {
     const source = ctx.createBufferSource();
     source.buffer = this.bedBuffer;
     source.loop = true;
+    const region = this.bedRegion;
+    if (region) { source.loopStart = region.start; source.loopEnd = region.end; }
 
     source.connect(this.bedBus as AudioNode);
-    source.start();
+    source.start(0, region?.start ?? 0);
 
     this.bedSource = source;
   }
@@ -300,6 +310,34 @@ class AudioEngine {
     ];
   }
 
+  async loadRoomSound(url: string): Promise<void> {
+    const ctx = this.ensureContext();
+    if (ctx && !this.roomSounds.has(url)) this.roomSounds.set(url, await fetchAudio(ctx, url));
+  }
+
+  /** Plays a stretch of a loaded file, or nothing if it has not arrived: late foley is worse than none. */
+  playRoomSound(url: string, { start, length, gain, rate = 1, loop = false }: RoomSlice): RoomVoice | null {
+    const ctx = this.ensureContext(), buffer = this.roomSounds.get(url);
+    if (!ctx || !buffer) return null;
+    if (ctx.state !== 'running') void this.resume();
+    const source = ctx.createBufferSource(), level = ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    level.gain.value = gain;
+    source.connect(level).connect(ctx.destination);
+    source.onended = () => { source.disconnect(); level.disconnect(); };
+    if (loop) { source.loop = true; source.loopStart = start; source.loopEnd = start + length; source.start(0, start); }
+    else source.start(0, start, length);
+    return {
+      setGain: value => { level.gain.setTargetAtTime(value, ctx.currentTime, 0.03); },
+      fade: seconds => {
+        level.gain.cancelScheduledValues(ctx.currentTime);
+        level.gain.setTargetAtTime(0, ctx.currentTime, seconds / 3);
+        source.stop(ctx.currentTime + seconds * 1.5);
+      },
+    };
+  }
+
   /** Seam for a later step: registers a decoded sample against a pad key. Not called by
    * anything yet — the config fetch that would supply `filename` still lives in the React hook. */
   async loadPadSample(key: string, filename: string): Promise<void> {
@@ -314,6 +352,7 @@ class AudioEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     this.bedBuffer = await loadSample(ctx, filename);
+    this.bedRegion = loopRegion(filename, this.bedBuffer);
     if (this.bedWanted) this.startBed();
   }
 }

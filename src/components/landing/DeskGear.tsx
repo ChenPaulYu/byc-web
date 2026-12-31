@@ -610,7 +610,7 @@ const Sidekick: React.FC<{ onDragChange?: (dragging: boolean) => void; onFocus?:
 
 
 /** 50 Lan cup, FlueBricks preprint, and the assembled flute that paper is about. */
-const Clutter: React.FC<{ onFocus?: FocusHandler }> = ({ onFocus }) => {
+const Clutter: React.FC<{ onFocus?: FocusHandler; drawn: boolean }> = ({ onFocus, drawn }) => {
   const page = useDisposable(createFluebricksPage);
   const flute = useDisposable(createFluebricksFlute);
   const fluteT = cm(REAL.fluebricks.thickness) / 2;
@@ -631,7 +631,7 @@ const Clutter: React.FC<{ onFocus?: FocusHandler }> = ({ onFocus }) => {
         requestFocus(onFocus, target, MUG_FOCUS_DISTANCE, e, 'mug');
       }}
     >
-      <FiftyLanCup />
+      <FiftyLanCup drawn={drawn} />
     </group>
     <group
       ref={paper}
@@ -685,12 +685,12 @@ const Clutter: React.FC<{ onFocus?: FocusHandler }> = ({ onFocus }) => {
   );
 };
 
-const DeskGearComponent: React.FC<{ onDragChange?: (dragging: boolean) => void; onFocus?: FocusHandler }> = ({ onDragChange, onFocus }) => (
+const DeskGearComponent: React.FC<{ onDragChange?: (dragging: boolean) => void; onFocus?: FocusHandler; drawn?: boolean }> = ({ onDragChange, onFocus, drawn = true }) => (
   <group>
     <Sidekick onDragChange={onDragChange} onFocus={onFocus} />
     <MonitorOnBooks x={-MONITOR_X} toeIn={0.42} onFocus={onFocus} />
     <MonitorOnBooks x={MONITOR_X} toeIn={-0.42} onFocus={onFocus} />
-    <Clutter onFocus={onFocus} />
+    <Clutter onFocus={onFocus} drawn={drawn} />
   </group>
 );
 

@@ -1,4 +1,6 @@
-/** Generate 16-bit FLAC siblings for the configured WAV masters; normal builds need no FFmpeg.
+/** Generate compressed siblings for the configured WAV masters: 16-bit FLAC for the pads, which must
+ * start on time, and AAC for the long loop, wrapped so that it still repeats without a click.
+ * Normal builds need no FFmpeg.
  * The masters are 24-bit. Eight bits below hearing doubled the download, so the copies are dithered
  * to 16 and checked to stay within that step of the master.
  * Run npm run samples:encode after changing a master. Commit the verified FLAC files alongside it.
@@ -17,6 +19,26 @@ const pcm = file => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '
   '-f', 'f64le', '-acodec', 'pcm_f64le', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 });
 const samples = file => { const raw = pcm(file); return new Float64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)); };
 let sourceBytes = 0, compressedBytes = 0;
+const WRAP = 0.25; // seconds of the loop's own tail and head around it, see audio/samples.ts
+const loopName = /\.loop-\d+\.\d+\.m4a$/i;
+if (loopName.test(config.loop)) {
+  filenames.delete(config.loop);
+  assert.equal(path.basename(config.loop), config.loop, 'Sample filenames must stay inside public/samples');
+  const master = path.join('public/samples', config.loop.replace(loopName, '.wav'));
+  const [rate, channels] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0',
+    '-show_entries', 'stream=sample_rate,channels', '-of', 'csv=p=0', master]).toString().trim().split(',').map(Number);
+  const frames = samples(master).length / channels, wrap = Math.round(WRAP * rate);
+  const name = `${path.basename(master, '.wav')}.loop-${(frames / rate).toFixed(6)}.m4a`;
+  assert.equal(name, config.loop, `The master has changed: set "loop" in public/mpc.config.json to ${name}`);
+  const output = path.join('public/samples', name);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', master, '-filter_complex',
+    `[0:a]asplit=3[a][b][c];[a]atrim=start_sample=${frames - wrap},asetpts=N/SR/TB[tail];`
+    + `[c]atrim=end_sample=${wrap},asetpts=N/SR/TB[head];[tail][b][head]concat=n=3:v=0:a=1`,
+    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output]);
+  sourceBytes += statSync(master).size;
+  compressedBytes += statSync(output).size;
+  console.log(`PASS wrapped loop: ${name} (${statSync(output).size} bytes)`);
+}
 for (const filename of filenames) {
   if (!/\.(wav|flac)$/i.test(filename)) continue;
   assert.equal(path.basename(filename), filename, 'Sample filenames must stay inside public/samples');

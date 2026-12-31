@@ -52,7 +52,7 @@ export function useMpcAudio(entered = false): MpcAudioState {
         // Fallback to hardcoded defaults
         setMpcConfig({
           bpm: 78,
-          loop: 'SLS_CSP_78_songstarter_soul_thief_Cmin.flac',
+          loop: 'SLS_CSP_78_songstarter_soul_thief_Cmin.loop-12.307687.m4a',
           pads: {
             z: 'SLS_CSP_kick_father.flac',
             x: 'SLS_CSP_snare_acoustic_intro.flac',

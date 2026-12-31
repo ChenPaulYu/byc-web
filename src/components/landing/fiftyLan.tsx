@@ -255,11 +255,13 @@ function createFiftyLanCup(print: THREE.CanvasTexture | null, teaColor: THREE.Co
   return built;
 }
 
-export function FiftyLanCup() {
+/** `drawn` is false while the baked room shows this cup: its photograph is then not fetched. */
+export function FiftyLanCup({ drawn = true }: { drawn?: boolean }) {
   const [print, setPrint] = useState<THREE.CanvasTexture | null>(null);
   const [tea, setTea] = useState(() => FALLBACK_TEA.clone());
 
   useEffect(() => {
+    if (!drawn) return;
     let cancelled = false;
     let texture: THREE.CanvasTexture | null = null;
     const img = new Image();
@@ -278,7 +280,7 @@ export function FiftyLanCup() {
       cancelled = true;
       texture?.dispose();
     };
-  }, []);
+  }, [drawn]);
 
   const cup = useMemo(() => createFiftyLanCup(print, tea), [print, tea]);
   useEffect(() => () => cup.dispose(), [cup]);

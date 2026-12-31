@@ -9,10 +9,11 @@
  * A pull on the cord sets the blind by hand; a tap on the cord or the window sends it all the way.
  * Used by DuskRoom.tsx. The measures below repeat the ones the blind was modelled with.
  */
-import React, { useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useDrag } from '@use-gesture/react';
 import * as THREE from 'three';
+import { BlindSound } from './blindSound';
 import { pointerCursor } from './CameraDirector';
 
 /** Slats below the head rail, their distance when let down, and when gathered. */
@@ -75,17 +76,26 @@ export const DuskBlind: React.FC<{
   const goal = useRef(drop.value);
   // The blind never waits for its shades: the light catches up when they arrive.
   const shade = useRef({ ready: false, amount: 0 });
+  const sound = useMemo(() => new BlindSound(SLATS), []);
+  // Fetched with the room, not on first reach: a finger gives no warning before it taps.
+  useEffect(() => { sound.load().catch(() => {}); return () => sound.stop(); }, [sound]);
+  const running = useRef(false);
   const reach = () => { if (!shade.current.ready) loadShades().then(() => { shade.current.ready = true; }, () => {}); };
   const held = useRef(false);
   const handle = useRef<THREE.Group>(null);
   const cord = useRef<THREE.Mesh>(null);
   const knob = useRef<{ mesh: THREE.Object3D; y: number } | null>(null);
-  const toggle = () => { reach(); goal.current = goal.current > 0.5 ? 0 : 1; };
+  const toggle = () => {
+    reach();
+    goal.current = goal.current > 0.5 ? 0 : 1;
+    running.current = true;
+    sound.start(goal.current === 1, Math.abs(goal.current - drop.value));
+  };
 
   const pull = useDrag(({ delta: [, dy], event, first, last, tap }) => {
     event?.stopPropagation();
-    if (first) held.current = true;
-    if (last) { onDragChange(false); held.current = false; }
+    if (first) { held.current = true; running.current = false; sound.stop(); }
+    if (last) { onDragChange(false); held.current = false; if (!tap) sound.stop(); }
     if (tap) toggle();
     else goal.current = THREE.MathUtils.clamp(goal.current + dy / PULL, 0, 1);
   }, { filterTaps: true, eventOptions: { passive: false } });
@@ -93,13 +103,15 @@ export const DuskBlind: React.FC<{
   const pulling = pull() as { onPointerDown?: (event: unknown) => void };
 
   useFrame((_, delta) => {
-    const step = Math.min(delta, 0.1);
+    const step = Math.min(delta, 0.1), before = drop.value;
     if (reducedMotion) drop.value = goal.current;
     else if (held.current) drop.value += (goal.current - drop.value) * (1 - Math.exp(-18 * step));
     else { // let go: it runs down at an even pace and settles softly
       const left = goal.current - drop.value;
       drop.value += Math.sign(left) * Math.min(Math.abs(left), step * Math.min(0.85, 0.06 + Math.abs(left) * 5));
     }
+    if (held.current) sound.pull(drop.value, drop.value - before, step);
+    if (running.current && Math.abs(goal.current - drop.value) < 0.004) { running.current = false; sound.land(goal.current === 1); }
     if (shade.current.ready) shade.current.amount = Math.min(1, shade.current.amount + step * 2.5);
     dim.value = drop.value * shade.current.amount;
     if (!knob.current) {

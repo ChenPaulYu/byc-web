@@ -240,7 +240,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           ceilingOn={ceilingOn}
           onCeilingToggle={event => { if (!wasADrag(event)) setCeilingOn(on => !on); }}
         />
-        <DeskGear onDragChange={setIsDragging} onFocus={focusOn} />
+        <DeskGear drawn={!dusk} onDragChange={setIsDragging} onFocus={focusOn} />
         </group>
         <group ref={liveMpc}>
         <Mpc still={dusk} onDragChange={setIsDragging} entered onFocus={focusOn} game={{ active: gameActive, phase: game.state.phase, cue: game.cue, onPad: game.onPad, onChallenge: event => { if (!wasADrag(event)) { if (gameActive) resetToOverview(); else startGame(); } } }} />

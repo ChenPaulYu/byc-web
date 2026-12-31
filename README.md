@@ -31,20 +31,23 @@ npm run build
 npm run build:cvpdf
 ```
 
-The homepage samples use 16-bit FLAC copies to reduce downloads, with same-name WAV masters
-as playback fallbacks. After editing a configured WAV master, run `npm run samples:encode`
-(requires FFmpeg). The command checks each copy keeps the master's length and stays within 16-bit
-rounding of it; commit both files and choose the `.flac` filename in `public/mpc.config.json` or
-MPC Assets. Normal builds use the committed assets and do not require FFmpeg. New uploads keep
-the explicitly selected filename.
+The homepage plays compressed copies of the WAV masters in `public/samples`, which stay as
+fallbacks: 16-bit FLAC for the pads and AAC for the loop. AAC adds silence at both ends, so the
+loop is wrapped in its own tail and head and carries its true length in its name
+(`<master>.loop-<seconds>.m4a`); playback repeats exactly that stretch. After editing a configured
+master, run `npm run samples:encode` (requires FFmpeg) and commit both files. Any other file can be
+chosen in `public/mpc.config.json` or MPC Assets and plays as it is.
 
-`public/model.glb` ships already compressed (WebP textures at 512 px, meshopt geometry). A model
+`public/model.glb` ships already compressed (WebP textures at 256 px, meshopt geometry). A model
 uploaded through the admin is packed losslessly into `dist/model.glb` by the production build;
 already-compressed models are left as supplied.
 
-The homepage room is drawn from `public/dusk`: `room.glb` holds the shapes and one picture per
-group carries the light, rendered in Blender; `out.webp` is the view from the window. If they
-cannot load, the live-lit room in `Stage.tsx` and `DeskGear.tsx` is shown instead.
+The homepage room is drawn from `public/dusk`: `room.glb` (Draco, decoded by `public/draco`, copied
+from three.js) holds the shapes and one picture per group carries the light, rendered in Blender.
+Each picture comes as AVIF in a small size to open the room with, a medium one for phones and a full
+one; WebP copies serve browsers without AVIF. `*-shade` holds the light left when the window blind is
+down, and `public/sounds/blind.m4a` its sounds, generated with OpenAI audio. If the room cannot
+load, the live-lit room in `Stage.tsx` and `DeskGear.tsx` is shown instead.
 
 ### Admin Dashboard
 

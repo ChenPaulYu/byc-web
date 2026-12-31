@@ -32,18 +32,19 @@ const navigation = async page => {
   await page.waitForURL('**/about', { waitUntil: 'domcontentloaded' });
 };
 
-const watchAudioDecodes = (page, rejectFlac = false) => page.addInitScript(rejectFlac => {
+const watchAudioDecodes = (page, rejectCompressed = false) => page.addInitScript(rejectCompressed => {
   const decode = AudioContext.prototype.decodeAudioData;
   window.decodedSamples = 0;
   AudioContext.prototype.decodeAudioData = async function (bytes, ...args) {
-    if (rejectFlac && String.fromCharCode(...new Uint8Array(bytes, 0, 4)) === 'fLaC') {
-      throw new Error('Simulated unsupported FLAC decoder');
+    const head = String.fromCharCode(...new Uint8Array(bytes, 0, 8));
+    if (rejectCompressed && (head.startsWith('fLaC') || head.endsWith('ftyp'))) {
+      throw new Error('Simulated unsupported decoder');
     }
     const buffer = await decode.call(this, bytes, ...args);
     window.decodedSamples++;
     return buffer;
   };
-}, rejectFlac);
+}, rejectCompressed);
 
 try {
   for (const enter of [false, true]) {
@@ -155,16 +156,16 @@ try {
       await navigation(page);
     });
 
-  for (const rejectFlac of [false, true]) {
-    await check(rejectFlac ? 'unsupported FLAC decodes original WAV backups' : 'audio stays below 1.5 MiB',
-      page => watchAudioDecodes(page, rejectFlac), async page => {
+  for (const rejectCompressed of [false, true]) {
+    await check(rejectCompressed ? 'unsupported codecs decode original WAV backups' : 'audio stays below 1 MiB',
+      page => watchAudioDecodes(page, rejectCompressed), async page => {
         await page.waitForFunction(() => window.decodedSamples >= 5);
         const media = await page.evaluate(() => performance.getEntriesByType('resource')
-          .filter(resource => /\.(flac|wav)$/.test(resource.name))
+          .filter(resource => /\/samples\/.*\.(flac|m4a|wav)$/.test(resource.name))
           .map(resource => ({ name: resource.name, bytes: resource.decodedBodySize })));
-        assert.equal(media.filter(resource => resource.name.endsWith('.flac')).length, 5);
-        assert.equal(media.filter(resource => resource.name.endsWith('.wav')).length, rejectFlac ? 5 : 0);
-        if (!rejectFlac) assert.ok(media.reduce((sum, resource) => sum + resource.bytes, 0) < 1.5 * 1024 * 1024);
+        assert.equal(media.filter(resource => /\.(flac|m4a)$/.test(resource.name)).length, 5);
+        assert.equal(media.filter(resource => resource.name.endsWith('.wav')).length, rejectCompressed ? 5 : 0);
+        if (!rejectCompressed) assert.ok(media.reduce((sum, resource) => sum + resource.bytes, 0) < 1024 * 1024);
         await navigation(page);
       });
   }
