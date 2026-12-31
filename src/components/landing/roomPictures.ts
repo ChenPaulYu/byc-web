@@ -8,12 +8,20 @@
 import * as THREE from 'three';
 import type { RoomLight, RoomTime } from './timeOfDay';
 
-export const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out'] as const;
-export type PictureName = typeof PICTURES[number];
+/** `chair0` is the chair as it stands. `ball` holds the light on a white ball by direction, `floor` by place. */
+export const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out', 'chair0', 'ball', 'floor'] as const;
+/** The chair lit after a quarter, half and three-quarter turn; fetched once someone turns it. */
+const TURNED = ['chair1', 'chair2', 'chair3'] as const;
+export type PictureName = typeof PICTURES[number] | typeof TURNED[number];
+const CHAIR = ['chair0', ...TURNED] as const;
+/** So small that they come in one size. */
+const TINY: readonly string[] = ['ball', 'floor'];
+/** The floor picture covers this rectangle of the room: x, z, width, depth. */
+const FLOOR = new THREE.Vector4(-21.12, -9.62, 42.24, 49.24);
 /** Pictures that lose light when the blind comes down. */
-const SHADED: readonly PictureName[] = ['wall', 'desk', 'gear', 'rest', 'back'];
+const SHADED: readonly PictureName[] = ['wall', 'desk', 'gear', 'rest', 'back', 'chair0', 'ball', 'floor'];
 /** What the eye is on first gets sharp first. */
-const SHARPEN: readonly PictureName[] = ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind'];
+const SHARPEN: readonly PictureName[] = ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind', 'chair0'];
 
 /** Small pictures open the door, then the ones that suit this screen replace them. */
 type Size = 'small' | 'medium' | 'full';
@@ -21,7 +29,7 @@ type Size = 'small' | 'medium' | 'full';
 /** AVIF is a third smaller at the same error. Browsers without it get WebP, no larger than medium. */
 let avif = true;
 const pictureUrl = (time: RoomTime, name: string, size: Size) => {
-  const shown = !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
+  const shown = TINY.includes(name) ? 'full' : !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
   return `/room/${time}/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
 };
 
@@ -49,6 +57,18 @@ interface LightSet { maps: Map<PictureName, Shown>; shades: Map<PictureName, THR
 type Slot<T> = { value: T };
 interface Slots { mapA: Slot<THREE.Texture>; mapB: Slot<THREE.Texture>; shadeA: Slot<THREE.Texture>; shadeB: Slot<THREE.Texture> }
 
+const newSlots = (): Slots => ({ mapA: { value: white }, mapB: { value: white }, shadeA: { value: white }, shadeB: { value: white } });
+const copySlots = (to: Slots, from: Slots) => { for (const key of ['mapA', 'mapB', 'shadeA', 'shadeB'] as const) to[key].value = from[key].value; };
+
+const ROOM_LIGHT = `
+  uniform sampler2D uMapA, uMapB, uShadeA, uShadeB;
+  uniform float uMix, uDim;
+  vec3 lightOf(sampler2D picture, sampler2D shade, vec2 at) {
+    return texture2D(picture, at).rgb * mix(vec3(1.), texture2D(shade, at).rgb, uDim);
+  }
+  vec3 roomLight(vec2 at) { return mix(lightOf(uMapA, uShadeA, at), lightOf(uMapB, uShadeB, at), uMix); }
+`;
+
 export class RoomPictures {
   /** 0 while the blind is up, 1 when the room shows all of its shade. */
   readonly dim: Slot<number> = { value: 0 };
@@ -57,15 +77,19 @@ export class RoomPictures {
   private readonly slots: Record<PictureName, Slots>;
   private light: RoomLight;
   private shading = false;
+  private turned = false;
+  /** The two quarter turns the chair stands between, and how far it is from the first to the second. */
+  private readonly chairNear = newSlots();
+  private readonly chairNext = newSlots();
+  private readonly chairTurn: Slot<number> = { value: 0 };
+  private chairAngle = 0;
   private disposed = false;
   /** Loads run one after another, so an older one never overwrites a newer one. */
   private work: Promise<void> = Promise.resolve();
 
   private constructor(private readonly gl: THREE.WebGLRenderer, light: RoomLight) {
     this.light = light;
-    const slot = () => ({ value: white as THREE.Texture });
-    this.slots = Object.fromEntries(PICTURES.map(name =>
-      [name, { mapA: slot(), mapB: slot(), shadeA: slot(), shadeB: slot() }])) as Record<PictureName, Slots>;
+    this.slots = Object.fromEntries([...PICTURES, ...TURNED].map(name => [name, newSlots()])) as Record<PictureName, Slots>;
   }
 
   /** Resolves with small pictures, enough to open the room with. */
@@ -78,24 +102,75 @@ export class RoomPictures {
 
   /** A material that shows one picture. Pass `extend` to add to its shader; its text tells programs apart. */
   material(name: PictureName, options: THREE.MeshBasicMaterialParameters = {}, extend?: THREE.Material['onBeforeCompile']) {
+    return this.lit(this.slots[name], 'diffuseColor.rgb *= roomLight(vMapUv);', options, extend);
+  }
+
+  /** The chair keeps the room's light where it is while it turns under it. See `turnChair`. */
+  chairMaterial(options: THREE.MeshBasicMaterialParameters = {}) {
+    const next = this.chairNext, turn = this.chairTurn;
+    return this.lit(this.chairNear, `
+      vec3 nextA = lightOf(uNextA, uNextShadeA, vMapUv), nextB = lightOf(uNextB, uNextShadeB, vMapUv);
+      diffuseColor.rgb *= mix(roomLight(vMapUv), mix(nextA, nextB, uMix), uTurn);`, options, function chair(shader) {
+      Object.assign(shader.uniforms, { uNextA: next.mapA, uNextB: next.mapB, uNextShadeA: next.shadeA, uNextShadeB: next.shadeB, uTurn: turn });
+      shader.fragmentShader = `uniform sampler2D uNextA, uNextB, uNextShadeA, uNextShadeB;\nuniform float uTurn;\n${shader.fragmentShader}`;
+    });
+  }
+
+  /** The ball: its own pattern, lit from the room's directions, brighter or darker by where it lies. */
+  ballMaterial(skin: THREE.Texture, at: Slot<THREE.Vector2>, home: THREE.Vector2) {
+    const floor = this.slots.floor;
+    return this.lit(this.slots.ball, `
+      vec3 facing = normalize(vFacing);
+      vec2 direction = vec2(atan(facing.x, facing.z) / 6.2831853 + .5, asin(clamp(facing.y, -1., 1.)) / 3.1415927 + .5);
+      vec3 here = floorLight(uAt), usual = floorLight(uHome);
+      diffuseColor.rgb = texture2D(map, vMapUv).rgb * roomLight(vec2(direction.x, 1. - direction.y))
+        * clamp((here + .02) / (usual + .02), .3, 1.9);`, { map: skin }, function ball(shader) {
+      Object.assign(shader.uniforms, { uFloorA: floor.mapA, uFloorB: floor.mapB, uFloorShadeA: floor.shadeA, uFloorShadeB: floor.shadeB, uRoom: { value: FLOOR }, uAt: at, uHome: { value: home } });
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vFacing;\nvoid main() {\nvFacing = mat3(modelMatrix) * normal;');
+      shader.fragmentShader = shader.fragmentShader.replace('vec3 roomLight(', `
+        uniform sampler2D uFloorA, uFloorB, uFloorShadeA, uFloorShadeB;
+        uniform vec4 uRoom;
+        uniform vec2 uAt, uHome;
+        varying vec3 vFacing;
+        vec3 floorLight(vec2 place) {
+          vec2 at = (place - uRoom.xy) / uRoom.zw;
+          at.y = 1. - at.y;
+          return mix(lightOf(uFloorA, uFloorShadeA, at), lightOf(uFloorB, uFloorShadeB, at), uMix);
+        }
+        vec3 roomLight(`);
+    });
+  }
+
+  private lit(slots: Slots, light: string, options: THREE.MeshBasicMaterialParameters, extend?: THREE.Material['onBeforeCompile']) {
     const material = new THREE.MeshBasicMaterial({ map: white, side: THREE.DoubleSide, toneMapped: false, ...options });
-    const { mapA, mapB, shadeA, shadeB } = this.slots[name];
-    material.customProgramCacheKey = () => `room:${extend?.toString() ?? ''}`;
+    material.customProgramCacheKey = () => `room:${light}${extend?.toString() ?? ''}`;
     material.onBeforeCompile = (shader, renderer) => {
-      Object.assign(shader.uniforms, { uMapA: mapA, uMapB: mapB, uShadeA: shadeA, uShadeB: shadeB, uMix: this.mix, uDim: this.dim });
+      Object.assign(shader.uniforms, { uMapA: slots.mapA, uMapB: slots.mapB, uShadeA: slots.shadeA, uShadeB: slots.shadeB, uMix: this.mix, uDim: this.dim });
       shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', `
-          uniform sampler2D uMapA, uMapB, uShadeA, uShadeB;
-          uniform float uMix, uDim;
-          vec3 roomLight(sampler2D picture, sampler2D shade) {
-            return texture2D(picture, vMapUv).rgb * mix(vec3(1.), texture2D(shade, vMapUv).rgb, uDim);
-          }
-          void main() {`)
-        .replace('#include <map_fragment>', `
-          diffuseColor.rgb *= mix(roomLight(uMapA, uShadeA), roomLight(uMapB, uShadeB), uMix);`);
+        .replace('void main() {', `${ROOM_LIGHT}\nvoid main() {`)
+        .replace('#include <map_fragment>', light);
       extend?.call(material, shader, renderer);
     };
     return material;
+  }
+
+  /** `angle` in radians from where Blender put the chair, counter-clockwise from above. */
+  turnChair(angle: number) {
+    this.chairAngle = angle;
+    const quarter = ((angle / (Math.PI / 2)) % 4 + 4) % 4, first = Math.floor(quarter) % 4;
+    copySlots(this.chairNear, this.slots[CHAIR[first]]);
+    copySlots(this.chairNext, this.slots[CHAIR[(first + 1) % 4]]);
+    this.chairTurn.value = quarter - Math.floor(quarter);
+  }
+
+  /** The chair's light at its other three sides. Until it is here, the chair takes its first light with it. */
+  loadTurned(): Promise<void> {
+    if (this.turned) return Promise.resolve();
+    this.turned = true;
+    return this.queue(async () => {
+      await Promise.all(this.times().flatMap(time => this.fetchTurned(time)));
+      if (!this.disposed) this.show();
+    });
   }
 
   /** Replace the opening pictures one by one. A picture that fails simply stays as it is. */
@@ -115,13 +190,14 @@ export class RoomPictures {
   /** Turn to another light. Pictures it still needs are fetched first; until then the old light stays. */
   follow(light: RoomLight): void {
     const needed = light.mix > 0 ? [light.from, light.to] : [light.from];
-    const missing = () => needed.filter(time => this.sets.get(time)?.maps.size !== PICTURES.length);
+    const missing = () => needed.filter(time => !PICTURES.every(name => this.sets.get(time)?.maps.has(name)));
     const samePair = light.from === this.light.from && light.to === this.light.to;
     if (samePair && !missing().length) { this.light = light; this.mix.value = light.mix; return; }
     void this.queue(async () => {
       try {
         await Promise.all(missing().flatMap(time =>
-          [...PICTURES.map(name => this.fetch(time, name, 'medium')), ...this.shading ? this.fetchShades(time) : []]));
+          [...PICTURES.map(name => this.fetch(time, name, 'medium')),
+            ...this.turned ? this.fetchTurned(time) : [], ...this.shading ? this.fetchShades(time) : []]));
       } catch { return; } // the next turn of the clock tries again
       if (this.disposed) return;
       this.light = light;
@@ -164,14 +240,16 @@ export class RoomPictures {
 
   private show() {
     const from = this.sets.get(this.light.from)!, to = this.sets.get(this.light.to) ?? from;
-    for (const name of PICTURES) {
-      const slot = this.slots[name];
-      slot.mapA.value = from.maps.get(name)!.map;
-      slot.mapB.value = to.maps.get(name)!.map;
-      slot.shadeA.value = from.shades.get(name) ?? white;
-      slot.shadeB.value = to.shades.get(name) ?? white;
+    const turned = TURNED.every(name => from.maps.has(name) && to.maps.has(name));
+    for (const name of [...PICTURES, ...TURNED]) {
+      const slot = this.slots[name], shown = !turned && (CHAIR as readonly string[]).includes(name) ? 'chair0' : name;
+      slot.mapA.value = from.maps.get(shown)!.map;
+      slot.mapB.value = to.maps.get(shown)!.map;
+      slot.shadeA.value = from.shades.get(shown) ?? white;
+      slot.shadeB.value = to.shades.get(shown) ?? white;
     }
     this.mix.value = this.light.mix;
+    this.turnChair(this.chairAngle);
   }
 
   private setOf(time: RoomTime): LightSet {
@@ -187,13 +265,20 @@ export class RoomPictures {
     maps.set(name, { size, map });
     if (!old) return;
     // It may be on screen: hand its slots over before letting it go.
-    const slot = this.slots[name];
-    for (const side of [slot.mapA, slot.mapB]) if (side.value === old.map) side.value = map;
+    for (const slot of [...Object.values(this.slots), this.chairNear, this.chairNext]) {
+      for (const side of [slot.mapA, slot.mapB]) if (side.value === old.map) side.value = map;
+    }
     old.map.dispose();
   }
 
+  private fetchTurned(time: RoomTime): Promise<void>[] {
+    const loads = TURNED.filter(name => !this.sets.get(time)?.maps.has(name)).map(name => this.fetch(time, name, 'medium'));
+    return this.shading ? [...loads, ...this.fetchShades(time)] : loads;
+  }
+
   private fetchShades(time: RoomTime): Promise<void>[] {
-    return SHADED.filter(name => !this.sets.get(time)?.shades.has(name)).map(async name => {
+    const names = this.turned ? [...SHADED, ...TURNED] : SHADED;
+    return names.filter(name => !this.sets.get(time)?.shades.has(name)).map(async name => {
       const shade = await this.load(time, `${name}-shade`, 'full');
       if (this.disposed) shade.dispose(); else this.setOf(time).shades.set(name, shade);
     });

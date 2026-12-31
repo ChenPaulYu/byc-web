@@ -14,6 +14,7 @@ import { useDrag } from '@use-gesture/react';
 import * as THREE from 'three';
 import { BlindSound } from './blindSound';
 import { pointerCursor } from './CameraDirector';
+import { holdView } from './holdView';
 
 /** Slats below the head rail, their distance when let down, and when gathered. */
 const SLATS = 27, PITCH = 0.82, GATHERED = 0.1;
@@ -68,15 +69,14 @@ export const WindowBlind: React.FC<{
     sound.start(goal.current === 1, Math.abs(goal.current - drop.value));
   };
 
-  const pull = useDrag(({ delta: [, dy], event, first, last, tap }) => {
+  const pull = useDrag(({ delta: [, dy], event, first, tap }) => {
     event?.stopPropagation();
     if (first) { held.current = true; running.current = false; sound.stop(); }
-    if (last) { onDragChange(false); held.current = false; if (!tap) sound.stop(); }
     if (tap) toggle();
     else goal.current = THREE.MathUtils.clamp(goal.current + dy / PULL, 0, 1);
   }, { filterTaps: true, eventOptions: { passive: false } });
 
-  const pulling = pull() as { onPointerDown?: (event: unknown) => void };
+  const letGo = () => { if (held.current) { held.current = false; sound.stop(); } };
 
   useFrame((_, delta) => {
     const step = Math.min(delta, 0.1), before = drop.value;
@@ -110,21 +110,18 @@ export const WindowBlind: React.FC<{
         <cylinderGeometry args={[0.055, 0.055, 1, 6]} />
         <meshBasicMaterial color="#5f4c36" toneMapped={false} />
       </mesh>
-      {/* Drawn as nothing but still hit by the pointer; visible={false} would switch both off. */}
+      {/* Never drawn, but still hit: the pointer's ray asks for shapes, not for what is visible. */}
       <group ref={handle} position={[CORD.x, 5.6, CORD.z]}>
-        <mesh name="blind-cord" position={[0, 1.4, 0]} {...(pulling as object)} {...pointerCursor} onPointerEnter={reach}
-          // Hold the view from the first touch: the gesture itself only starts after a few pixels.
-          onPointerDown={event => { reach(); if (event.button === 0) onDragChange(true); pulling.onPointerDown?.(event); }}
+        <mesh name="blind-cord" visible={false} position={[0, 1.4, 0]} {...pointerCursor} onPointerEnter={reach}
+          {...holdView(pull() as object, { onDragChange, reach, letGo })}
           onClick={event => event.stopPropagation()}>
           <boxGeometry args={[1.1, 5, 1.6]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
         </mesh>
       </group>
-      <mesh name="blind-window" position={[WINDOW.x, WINDOW.y, WINDOW.z]} rotation={[0, Math.PI / 2, 0]} {...pointerCursor}
+      <mesh name="blind-window" visible={false} position={[WINDOW.x, WINDOW.y, WINDOW.z]} rotation={[0, Math.PI / 2, 0]} {...pointerCursor}
         onPointerEnter={reach}
         onClick={event => { event.stopPropagation(); if (!wasADrag(event.nativeEvent)) toggle(); }}>
         <planeGeometry args={[WINDOW.width, WINDOW.height]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
     </>
   );

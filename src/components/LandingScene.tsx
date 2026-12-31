@@ -211,6 +211,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         shadows={{ type: THREE.PCFShadowMap }}
         camera={{ position: opening.position, fov: opening.fov, near: opening.near, far: opening.far }}
         onCreated={loadRoom}
+        style={{ touchAction: 'none' }} // the scene is the whole screen: a finger moves it, never the page
         dpr={[1, 1.5]} // Limit pixel ratio for performance
         onPointerLeave={() => { document.body.style.cursor = 'auto'; }}
         // Neutral, not ACESFilmic. ACES is built for cinematic HDR contrast and desaturates
@@ -220,7 +221,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         {baked && <SceneLifecycle onReady={onReady} />}
         <color attach="background" args={[background]} />
 
-        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} light={light} lightsOn={ceilingOn}
+        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} light={light} lightsOn={ceilingOn} onFocus={focusOn} ballDistance={FOOTBALL_FOCUS_DISTANCE}
           reducedMotion={reducedMotion} onDragChange={setIsDragging} wasADrag={wasADrag} />}
         {isBaked && <>
           <ambientLight intensity={live.ambient[0]} color={live.ambient[1]} />
@@ -273,6 +274,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           onFocus={focusOn}
           footballDistance={FOOTBALL_FOCUS_DISTANCE}
           backdrop={!isBaked}
+          football={!isBaked}
           ceilingOn={ceilingOn}
           onCeilingToggle={event => { if (!wasADrag(event)) setCeilingOn(on => !on); }}
         />

@@ -47,7 +47,8 @@ from three.js) holds the shapes, and `day`, `dusk` and `night` each hold one pic
 that light, rendered in Blender. The hour in Taipei chooses, and around dawn and
 dusk two of them are blended (`timeOfDay.ts` holds the hours). `?time=day`, `dusk`, `night` or a time
 such as `?time=17:30` shows another. Each picture comes as AVIF in a small size to open the
-room with, a medium one for phones and a full one; WebP copies serve browsers without AVIF. `*-shade`
+room with, a medium one for phones and a full one; WebP copies serve browsers without AVIF. The chair is lit at four
+quarter turns, `ball` and `floor` hold the light the football takes from its place. `*-shade`
 holds the light left when the window blind is down, and `public/sounds/blind.m4a` its sounds,
 generated with OpenAI audio. If the room cannot load, the live-lit room in `Stage.tsx` and
 `DeskGear.tsx` is shown instead.

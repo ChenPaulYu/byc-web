@@ -236,9 +236,11 @@ const StageComponent: React.FC<{
   footballDistance: number;
   /** Day sky behind the window; off while the baked room brings its own street. */
   backdrop?: boolean;
+  /** The baked room has a ball of its own, which rolls. */
+  football?: boolean;
   ceilingOn: boolean;
   onCeilingToggle: (event: { clientX: number; clientY: number }) => void;
-}> = ({ onOverview, onFocus, footballDistance, backdrop = true, ceilingOn, onCeilingToggle }) => {
+}> = ({ onOverview, onFocus, footballDistance, backdrop = true, football = true, ceilingOn, onCeilingToggle }) => {
   useBackdrop(backdrop);
   const room = useDisposable(() => createRoom(FLOOR_Y, DESK_TOP_Y));
   useEffect(() => { if (room) setCeilingLamp(room, ceilingOn); }, [room, ceilingOn]);
@@ -256,7 +258,7 @@ const StageComponent: React.FC<{
       }} />}
       <Desk onOverview={onOverview} />
       <TaiwanFlag deskY={DESK_TOP_Y} onFocus={onFocus} />
-      <Football onFocus={onFocus} focusDistance={footballDistance} />
+      {football && <Football onFocus={onFocus} focusDistance={footballDistance} />}
     </group>
   );
 };
