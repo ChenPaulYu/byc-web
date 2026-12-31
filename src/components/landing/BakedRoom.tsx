@@ -16,6 +16,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DeskPals, PALS, PALS_RISE } from './DeskPals';
 import { PICTURES, RoomPictures, type PictureName } from './roomPictures';
 import type { FocusHandler } from './CameraDirector';
 import type { RoomLight } from './timeOfDay';
@@ -45,7 +46,7 @@ function padMaterial(pictures: RoomPictures): PadMaterial {
 }
 
 /** What `loadBakedRoom` leaves in the group's `userData`. */
-interface RoomData { pictures: RoomPictures; blind: BlindState; chair: THREE.Object3D; ballSkin: THREE.Texture }
+interface RoomData { pictures: RoomPictures; blind: BlindState; chair: THREE.Object3D; pals: THREE.Object3D[]; ballSkin: THREE.Texture }
 
 export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): Promise<THREE.Group> {
   const draco = new DRACOLoader().setDecoderPath('/draco/');
@@ -61,7 +62,8 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
   const drop = { value: 0 };
   const chair = new THREE.Group();
   chair.position.copy(CHAIR_AXIS);
-  gltf.scene.userData = { pictures, chair, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
+  const pals = PALS.map(({ name, at }) => { const pal = new THREE.Group(); pal.name = name; pal.position.copy(at); return pal; });
+  gltf.scene.userData = { pictures, chair, pals, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
   const shared = new Map<PictureName, THREE.MeshBasicMaterial>();
   const material = (name: PictureName) => {
     if (!(PICTURES as readonly string[]).includes(name)) throw new Error(`public/room/room.glb: no picture for "${name}"`);
@@ -74,6 +76,7 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
     mesh.raycast = () => {}; // the unseen originals take the clicks
     if (mesh.name.startsWith('pad')) mesh.material = padMaterial(pictures);
     else if (mesh.name.startsWith('fader')) mesh.material = material('gear');
+    else if (mesh.name.startsWith('pal')) mesh.material = material('pals');
     else if (mesh.name === 'chair') mesh.material = pictures.chairMaterial();
     else if (mesh.name === 'net') {
       mesh.material = pictures.chairMaterial({ transparent: true, opacity: 0.8 });
@@ -82,14 +85,23 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
     else if (mesh.name === 'blind') mesh.material = pictures.material('blind', {}, foldable(mesh, drop));
     else mesh.material = material(mesh.name as PictureName);
   });
-  // Seat, back and arms turn on the column; the foot belongs to the still room.
-  gltf.scene.add(chair);
-  chair.updateMatrixWorld();
-  for (const name of ['chair', 'net']) {
+  // What moves hangs from the point it moves about.
+  const hang = (name: string, from: THREE.Object3D) => {
     const part = gltf.scene.getObjectByName(name);
     if (!part) throw new Error(`public/room/room.glb: no "${name}"`);
-    chair.attach(part);
-  }
+    from.attach(part);
+  };
+  gltf.scene.updateMatrixWorld(true);
+  chair.updateMatrixWorld();
+  hang('chair', chair); // seat, back and arms; the foot belongs to the still room
+  hang('net', chair);
+  gltf.scene.add(chair);
+  pals.forEach((pal, i) => { // modelled asleep, so their feet are below the grass
+    pal.position.y -= PALS_RISE;
+    pal.updateMatrixWorld();
+    hang(PALS[i].name, pal);
+    gltf.scene.add(pal);
+  });
   return gltf.scene;
 }
 
@@ -186,7 +198,7 @@ export const BakedRoom: React.FC<{
   const faders = useRef<Follower[]>([]);
   const glow = useRef<THREE.PointLight>(null);
 
-  const { pictures, blind: blindState, chair, ballSkin } = room.userData as RoomData;
+  const { pictures, blind: blindState, chair, pals, ballSkin } = room.userData as RoomData;
   const leaving = useRef(0);
   useEffect(() => {
     window.clearTimeout(leaving.current); // StrictMode leaves and comes straight back
@@ -237,6 +249,7 @@ export const BakedRoom: React.FC<{
     <>
       <primitive object={room} />
       <RoomToys pictures={pictures} turn={chair} skin={ballSkin} onDragChange={blind.onDragChange} onFocus={onFocus} focusDistance={ballDistance} />
+      <DeskPals bodies={pals} reducedMotion={blind.reducedMotion} onDragChange={blind.onDragChange} />
       <WindowBlind room={room} state={blindState} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />
     </>

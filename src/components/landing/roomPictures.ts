@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { RoomLight, RoomTime } from './timeOfDay';
 
 /** `chair0` is the chair as it stands. `ball` holds the light on a white ball by direction, `floor` by place. */
-export const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out', 'chair0', 'ball', 'floor'] as const;
+export const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out', 'chair0', 'pals', 'ball', 'floor'] as const;
 /** The chair lit after a quarter, half and three-quarter turn; fetched once someone turns it. */
 const TURNED = ['chair1', 'chair2', 'chair3'] as const;
 export type PictureName = typeof PICTURES[number] | typeof TURNED[number];
@@ -19,9 +19,9 @@ const TINY: readonly string[] = ['ball', 'floor'];
 /** The floor picture covers this rectangle of the room: x, z, width, depth. */
 const FLOOR = new THREE.Vector4(-21.12, -9.62, 42.24, 49.24);
 /** Pictures that lose light when the blind comes down. */
-const SHADED: readonly PictureName[] = ['wall', 'desk', 'gear', 'rest', 'back', 'chair0', 'ball', 'floor'];
+const SHADED: readonly PictureName[] = ['wall', 'desk', 'gear', 'rest', 'back', 'chair0', 'pals', 'ball', 'floor'];
 /** What the eye is on first gets sharp first. */
-const SHARPEN: readonly PictureName[] = ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind', 'chair0'];
+const SHARPEN: readonly PictureName[] = ['gear', 'desk', 'wall', 'pals', 'out', 'rest', 'back', 'blind', 'chair0'];
 
 /** Small pictures open the door, then the ones that suit this screen replace them. */
 type Size = 'small' | 'medium' | 'full';
