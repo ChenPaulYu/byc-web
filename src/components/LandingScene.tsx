@@ -15,7 +15,7 @@ import { Environment, Lightformer } from '@react-three/drei';
 import { useNavigate } from 'react-router-dom';
 import { FocusAnchor, FocusCaption } from './landing/overlays';
 import { BakedRoom, loadBakedRoom } from './landing/BakedRoom';
-import { roomTime, skyNow, type RoomTime } from './landing/entrySky';
+import { hourNow, lightAt, type RoomLight, type RoomTime } from './landing/timeOfDay';
 import { CanvasErrorBoundary, StaticFallback } from './landing/fallback';
 import { SceneLifecycle } from './landing/SceneLifecycle';
 import { Stage, DESK_TOP_Y, FLOOR_Y } from './landing/Stage';
@@ -40,6 +40,18 @@ const LIVE_LIGHT: Record<RoomTime, { background: string; ambient: [number, strin
   night: { background: '#14182c', ambient: [0.45, '#a99cb4'], right: [2.0, '#ffb070'], left: [0.25, '#7d8cff'], reflections: 0.2 },
 };
 
+/** The same blend for the live parts that the pictures get. */
+function liveLight({ from, to, mix }: RoomLight) {
+  const a = LIVE_LIGHT[from], b = LIVE_LIGHT[to];
+  const number = (x: number, y: number) => x + (y - x) * mix;
+  const colour = (x: string, y: string) => `#${new THREE.Color(x).lerp(new THREE.Color(y), mix).getHexString()}`;
+  const lamp = (x: [number, string], y: [number, string]): [number, string] => [number(x[0], y[0]), colour(x[1], y[1])];
+  return {
+    background: colour(a.background, b.background), ambient: lamp(a.ambient, b.ambient), right: lamp(a.right, b.right),
+    left: lamp(a.left, b.left), reflections: number(a.reflections, b.reflections),
+  };
+}
+
 const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   const navigate = useNavigate();
   const [isDragging, setIsDragging] = useState(false);
@@ -55,18 +67,26 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   // The baked room is the homepage; the live-lit one behind it stands in if its files cannot load.
   const [baked, setBaked] = useState<THREE.Group | 'failed' | null>(null);
   const isBaked = baked !== 'failed';
-  const [time] = useState(() => roomTime(skyNow()));
-  const live = LIVE_LIGHT[time];
+  const [light, setLight] = useState(() => lightAt(hourNow()));
+  const opened = useRef(light);
+  useEffect(() => { // the light keeps turning while the page stays open
+    const timer = window.setInterval(() => setLight(was => {
+      const now = lightAt(hourNow());
+      return now.from === was.from && now.to === was.to && now.mix === was.mix ? was : now;
+    }), 20_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const live = useMemo(() => liveLight(light), [light]);
   const background = isBaked ? live.background : '#f9fafb';
   /** Light words over a dark room, dark ones over daylight. */
-  const dark = isBaked && time !== 'day';
+  const dark = isBaked && (light.mix > 0.5 ? light.to : light.from) !== 'day';
   const liveMpc = useRef<THREE.Group>(null);
   const loadRoom = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
-    loadBakedRoom(gl, time).then(setBaked, error => {
+    loadBakedRoom(gl, opened.current).then(setBaked, error => {
       console.warn('The baked room could not load; showing the live-lit room.', error);
       setBaked('failed');
     });
-  }, [time]);
+  }, []);
   const gameActive = game.state.phase !== 'idle';
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -200,7 +220,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         {baked && <SceneLifecycle onReady={onReady} />}
         <color attach="background" args={[background]} />
 
-        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} lightsOn={ceilingOn}
+        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} light={light} lightsOn={ceilingOn}
           reducedMotion={reducedMotion} onDragChange={setIsDragging} wasADrag={wasADrag} />}
         {isBaked && <>
           <ambientLight intensity={live.ambient[0]} color={live.ambient[1]} />

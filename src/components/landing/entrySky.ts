@@ -1,10 +1,10 @@
 /**
- * The time of day on the homepage, by the visitor's own clock: the sky behind the entry screen,
- * and which of the three baked rooms waits behind it. `?time=day|dusk|night` shows another hour.
- * Plain CSS on purpose: this is the first paint, before any picture or three.js.
- * Used by welcome.tsx, fallback.tsx and LandingScene.tsx.
+ * The sky behind the entry screen, by the visitor's own clock (timeOfDay.ts).
+ * Plain CSS on purpose: this is the first paint, before any picture or three.js. It does not blend
+ * like the room: halfway between two skies neither dark nor light words would be readable.
+ * Used by welcome.tsx and fallback.tsx.
  */
-export type RoomTime = 'day' | 'dusk' | 'night';
+import { hourNow } from './timeOfDay';
 
 export interface EntrySky {
   name: 'morning' | 'day' | 'dusk' | 'night';
@@ -21,18 +21,13 @@ const SKIES: Record<EntrySky['name'], EntrySky> = {
 };
 
 export function skyAt(hour: number): EntrySky {
-  if (hour >= 5 && hour < 8) return SKIES.morning;
-  if (hour >= 8 && hour < 16) return SKIES.day;
-  if (hour >= 16 && hour < 19) return SKIES.dusk;
+  if (hour >= 5.5 && hour < 8) return SKIES.morning;
+  if (hour >= 8 && hour < 17) return SKIES.day;
+  if (hour >= 17 && hour < 19) return SKIES.dusk;
   return SKIES.night;
 }
 
-export const roomTime = ({ name }: EntrySky): RoomTime => name === 'morning' ? 'day' : name;
-
-export const skyNow = (): EntrySky => {
-  const asked = new URLSearchParams(window.location.search).get('time');
-  return asked === 'day' || asked === 'dusk' || asked === 'night' ? SKIES[asked] : skyAt(new Date().getHours());
-};
+export const skyNow = () => skyAt(hourNow());
 export const skyBackground = ({ stops: [top, middle, bottom] }: EntrySky) =>
   `linear-gradient(to bottom, ${top}, ${middle} 60%, ${bottom})`;
 

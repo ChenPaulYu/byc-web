@@ -2,8 +2,8 @@
  * BakedRoom — the still room by day, at dusk or at night, with its light already in the pictures.
  *
  * Blender built the room once and lit it three times. public/room holds one model and, for each
- * time of day, one picture per group plus the photograph outside the window; a visit loads one of
- * the three. Nothing here is lit at runtime. Parts that move are separate meshes that
+ * time of day, one picture per group plus the photograph outside the window. roomPictures.ts loads
+ * and blends them; nothing here is lit at runtime. Parts that move are separate meshes that
  * follow the live scene: `pad00..15` the MPC's pads, `fader0..1` the mixer's caps. `blind` and
  * `knob` belong to WindowBlind.tsx. Stage and
  * DeskGear stay mounted but unseen, because they still own every click, drag and focus flight.
@@ -16,142 +16,65 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { RoomTime } from './entrySky';
-import { WindowBlind, foldable, newShade, shadeable, type BlindState, type Drop } from './WindowBlind';
+import { PICTURES, RoomPictures, type PictureName } from './roomPictures';
+import type { RoomLight } from './timeOfDay';
+import { WindowBlind, foldable, type BlindState } from './WindowBlind';
 
-const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out'] as const;
-/** Pictures that lose light when the blind comes down. */
-const SHADED = ['wall', 'desk', 'gear', 'rest', 'back'];
 const LIT = new THREE.Color('#ffffff');
 const DIMMED = new THREE.Color('#6a6a86');
-/** Small pictures open the door, then the ones that suit this screen replace them. */
-type Size = 'small' | 'medium' | 'full';
-/** AVIF is a third smaller at the same error. Browsers without it get WebP, no larger than medium. */
-let avif = true;
-const pictureUrl = (time: RoomTime, name: string, size: Size) => {
-  const shown = !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
-  return `/room/${time}/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
-};
-
-/** Decoded off the main thread, so a large picture arriving late does not stop the room. */
-async function decodePicture(time: RoomTime, name: string, size: Size): Promise<ImageBitmap> {
-  const url = pictureUrl(time, name, size), wasAvif = avif;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  const file = await response.blob();
-  try {
-    return await createImageBitmap(file, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  } catch (error) {
-    if (!wasAvif) throw error;
-    avif = false;
-    return decodePicture(time, name, size);
-  }
-}
 const PAD_REST_Y = 0.1;
 
 type PadMaterial = THREE.MeshBasicMaterial & { userData: { hit: { value: THREE.Color } } };
 
 /** A pad keeps its baked light and adds the colour of whoever is playing it. */
-function padMaterial(source: THREE.MeshBasicMaterial): PadMaterial {
-  const material = source.clone() as PadMaterial;
-  material.userData.hit = { value: new THREE.Color(0, 0, 0) };
-  material.onBeforeCompile = shader => {
-    shader.uniforms.uHit = material.userData.hit;
+function padMaterial(pictures: RoomPictures): PadMaterial {
+  const hit = { value: new THREE.Color(0, 0, 0) };
+  const material = pictures.material('gear', {}, shader => {
+    shader.uniforms.uHit = hit;
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', 'uniform vec3 uHit;\nvoid main() {')
       .replace('#include <opaque_fragment>', `
         float hit = max(uHit.r, max(uHit.g, uHit.b));
         outgoingLight = outgoingLight * (1. - .55 * hit) + uHit * (.62 + outgoingLight * 1.6);
         #include <opaque_fragment>`);
-  };
+  }) as PadMaterial;
+  material.userData.hit = hit;
   return material;
 }
 
-async function loadPicture(gl: THREE.WebGLRenderer, time: RoomTime, name: string, size: Size): Promise<THREE.Texture> {
-  const image = await decodePicture(time, name, size);
-  const map = new THREE.Texture(image);
-  map.addEventListener('dispose', () => image.close());
-  map.needsUpdate = true;
-  map.flipY = false;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
-  // The street goes on past both ends of the photograph.
-  if (name === 'out') map.wrapS = THREE.MirroredRepeatWrapping;
-  gl.initTexture(map); // upload now, not on the first turn of the head
-  return map;
-}
+/** What `loadBakedRoom` leaves in the group's `userData`. */
+interface RoomData { pictures: RoomPictures; blind: BlindState }
 
-export async function loadBakedRoom(gl: THREE.WebGLRenderer, time: RoomTime): Promise<THREE.Group> {
+export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): Promise<THREE.Group> {
   const draco = new DRACOLoader().setDecoderPath('/draco/');
   draco.preload(); // alongside the room, not after it
-  const [gltf, ...maps] = await Promise.all([
+  const [gltf, pictures] = await Promise.all([
     new GLTFLoader().setDRACOLoader(draco).loadAsync('/room/room.glb'),
-    ...PICTURES.map(name => loadPicture(gl, time, name, 'small')),
+    RoomPictures.open(gl, light),
   ]);
   draco.dispose(); // its workers are not needed again
-  const materials = new Map<string, THREE.MeshBasicMaterial>(PICTURES.map((name, i) => [
-    name, new THREE.MeshBasicMaterial({ map: maps[i], side: THREE.DoubleSide, toneMapped: false }),
-  ]));
-  const drop: Drop = { value: 0 }, dim: Drop = { value: 0 };
-  const shades = Object.fromEntries(SHADED.map(name => [name, newShade()]));
-  // Nearly 1 MB that only matters once someone reaches for the blind.
-  let shading: Promise<void> | undefined;
-  const loadShades = () => shading ??= Promise.all(SHADED.map(async name => {
-    shades[name].value = await loadPicture(gl, time, `${name}-shade`, 'full');
-  })).then(() => {}, () => { shading = undefined; throw new Error('blind shades'); });
-  gltf.scene.userData = { time, blind: { drop, dim, loadShades } satisfies BlindState };
-  const picture = (name: string) => {
-    const material = materials.get(name);
-    if (!material) throw new Error(`public/room/room.glb: no picture for "${name}"`);
-    return material;
+  const drop = { value: 0 };
+  gltf.scene.userData = { pictures, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
+  const shared = new Map<PictureName, THREE.MeshBasicMaterial>();
+  const material = (name: PictureName) => {
+    if (!PICTURES.includes(name)) throw new Error(`public/room/room.glb: no picture for "${name}"`);
+    if (!shared.has(name)) shared.set(name, pictures.material(name));
+    return shared.get(name)!;
   };
-  for (const name of SHADED) shadeable(picture(name), dim, shades[name]);
   gltf.scene.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
     mesh.raycast = () => {}; // the unseen originals take the clicks
-    if (mesh.name.startsWith('pad')) {
-      const pad = padMaterial(picture('gear'));
-      shadeable(pad, dim, shades.gear);
-      mesh.material = pad;
-    }
-    else if (mesh.name.startsWith('fader')) mesh.material = picture('gear');
+    if (mesh.name.startsWith('pad')) mesh.material = padMaterial(pictures);
+    else if (mesh.name.startsWith('fader')) mesh.material = material('gear');
     else if (mesh.name === 'net') {
-      const net = picture('rest').clone();
-      net.transparent = true;
-      net.opacity = 0.8;
-      shadeable(net, dim, shades.rest);
-      mesh.material = net;
+      mesh.material = pictures.material('rest', { transparent: true, opacity: 0.8 });
       mesh.renderOrder = 1;
-    } else if (mesh.name === 'knob') mesh.material = picture('blind').clone();
-    else {
-      mesh.material = picture(mesh.name);
-      if (mesh.name === 'blind') foldable(mesh, mesh.material as THREE.MeshBasicMaterial, drop);
-    }
+    } else if (mesh.name === 'knob') mesh.material = material('blind');
+    else if (mesh.name === 'blind') mesh.material = pictures.material('blind', {}, foldable(mesh, drop));
+    else mesh.material = material(mesh.name as PictureName);
   });
   return gltf.scene;
-}
-
-/** Replace the opening pictures one by one, desk first. A picture that fails simply stays small. */
-async function sharpenRoom(gl: THREE.WebGLRenderer, room: THREE.Group, isCurrent: () => boolean) {
-  const users = new Map<THREE.Texture, Set<THREE.MeshBasicMaterial>>();
-  room.traverse(object => {
-    if (!(object as THREE.Mesh).isMesh) return;
-    const material = (object as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    users.set(material.map!, (users.get(material.map!) ?? new Set()).add(material));
-  });
-  // Full size costs about 330 MB of graphics memory, too much for an older phone.
-  const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768;
-  const size: Size = phone ? 'medium' : 'full';
-  for (const name of ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind']) {
-    const mesh = room.getObjectByName(name) as THREE.Mesh;
-    const small = (mesh.material as THREE.MeshBasicMaterial).map!;
-    const map = await loadPicture(gl, room.userData.time, name, size).catch(() => null);
-    if (!isCurrent()) { map?.dispose(); return; }
-    if (!map) continue;
-    for (const material of users.get(small)!) material.map = map;
-    small.dispose();
-  }
 }
 
 /** The MPC Sample prints symbols on these keys, not words. */
@@ -225,9 +148,11 @@ const scratch = new THREE.Vector3();
 export const BakedRoom: React.FC<{
   room: THREE.Group;
   live: React.RefObject<THREE.Group | null>;
+  /** The time of day to show; it may change while the page stays open. */
+  light: RoomLight;
   lightsOn: boolean;
-} & Omit<React.ComponentProps<typeof WindowBlind>, 'room' | 'state'>> = ({ room, live, lightsOn, ...blind }) => {
-  const { scene, gl } = useThree();
+} & Omit<React.ComponentProps<typeof WindowBlind>, 'room' | 'state'>> = ({ room, live, light, lightsOn, ...blind }) => {
+  const { scene } = useThree();
   const pads = useMemo(() => Array.from({ length: 16 }, (_, i) => {
     const mesh = room.getObjectByName(`pad${String(i).padStart(2, '0')}`) as THREE.Mesh;
     return { mesh, y: mesh.position.y, hit: (mesh.material as PadMaterial).userData.hit.value };
@@ -243,11 +168,14 @@ export const BakedRoom: React.FC<{
   const faders = useRef<Follower[]>([]);
   const glow = useRef<THREE.PointLight>(null);
 
+  const { pictures, blind: blindState } = room.userData as RoomData;
+  const leaving = useRef(0);
   useEffect(() => {
-    let current = true;
-    void sharpenRoom(gl, room, () => current);
-    return () => { current = false; };
-  }, [gl, room]);
+    window.clearTimeout(leaving.current); // StrictMode leaves and comes straight back
+    void pictures.sharpen();
+    return () => { leaving.current = window.setTimeout(() => pictures.dispose()); };
+  }, [pictures]);
+  useEffect(() => { pictures.follow(light); }, [pictures, light]);
 
   useEffect(() => {
     let restore = () => {};
@@ -290,7 +218,7 @@ export const BakedRoom: React.FC<{
   return (
     <>
       <primitive object={room} />
-      <WindowBlind room={room} state={room.userData.blind} {...blind} />
+      <WindowBlind room={room} state={blindState} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />
     </>
   );

@@ -1,9 +1,8 @@
 /**
  * WindowBlind — the wooden blind of the baked room, and what it does to the light.
  *
- * Blender baked the room twice, blind up and blind down. `*-shade.webp` keeps the share of each
- * picture's light that is left when it is down; `shadeable` blends towards it, so the dusk leaves
- * the room as the slats arrive. The slats are one mesh: `uv1.x` numbers them from the top (0) to
+ * Blender baked every light twice, blind up and blind down. roomPictures.ts blends towards the
+ * second by `dim`, so the window's light leaves the room as the slats arrive. The slats are one mesh: `uv1.x` numbers them from the top (0) to
  * the bottom rail (1), and the vertex shader gathers them on the rail the way a real blind does.
  *
  * A pull on the cord sets the blind by hand; a tap on the cord or the window sends it all the way.
@@ -23,46 +22,23 @@ const CORD = { x: -19.45, top: 17.4, z: -4.95, travel: 7 };
 /** Screen pixels of pull for the whole way, close to the cord's own travel at the usual distance. */
 const PULL = 260;
 
-const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-white.needsUpdate = true;
-
-/** 0..1, one value shared by every material of a room. */
-export type Drop = { value: number };
-/** `drop` is how far down the blind hangs, `dim` how much of its shade the room shows. */
-export interface BlindState { drop: Drop; dim: Drop; loadShades: () => Promise<void> }
-type Shade = { value: THREE.Texture };
-
-/** Let a baked material lose the window's light. Returns where its shade picture goes. */
-export function shadeable(material: THREE.MeshBasicMaterial, drop: Drop, shade: Shade) {
-  const before = material.onBeforeCompile;
-  // three.js tells programs apart by this function's text, which is the same with or without `before`.
-  const key = `shade:${before.toString()}`;
-  material.customProgramCacheKey = () => key;
-  material.onBeforeCompile = (shader, renderer) => {
-    before.call(material, shader, renderer);
-    shader.uniforms.uDrop = drop;
-    shader.uniforms.uShade = shade;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', 'uniform float uDrop;\nuniform sampler2D uShade;\nvoid main() {')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        diffuseColor.rgb *= mix(vec3(1.), texture2D(uShade, vMapUv).rgb, uDrop);`);
-  };
-}
-
-export const newShade = (): Shade => ({ value: white });
+type Value = { value: number };
+/** `drop` is how far down the blind hangs, `dim` how much of its shade the room shows, both 0..1. */
+export interface BlindState { drop: Value; dim: Value; loadShades: () => Promise<void> }
 
 /** Fold the slats: each hangs from its ladder until the rising rail and those on it reach it. */
-export function foldable(mesh: THREE.Mesh, material: THREE.MeshBasicMaterial, drop: Drop) {
-  const scale = mesh.scale.y; // packed positions are not in room units
-  material.onBeforeCompile = shader => {
+export function foldable(mesh: THREE.Mesh, drop: Value): THREE.Material['onBeforeCompile'] {
+  const rise = { value: (PITCH - GATHERED) / mesh.scale.y }; // the model may be packed in other units
+  mesh.frustumCulled = false; // the shader moves it out of its own bounds
+  return shader => {
     shader.uniforms.uDrop = drop;
+    shader.uniforms.uRise = rise;
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'attribute vec2 uv1;\nuniform float uDrop;\nvoid main() {')
+      .replace('void main() {', 'attribute vec2 uv1;\nuniform float uDrop, uRise;\nvoid main() {')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float above = ${SLATS.toFixed(1)} * (1. - uv1.x);
-        transformed.y += max(0., (1. - uDrop) * ${SLATS.toFixed(1)} - above) * ${((PITCH - GATHERED) / scale).toFixed(6)};`);
+        transformed.y += max(0., (1. - uDrop) * ${SLATS.toFixed(1)} - above) * uRise;`);
   };
-  mesh.frustumCulled = false; // the shader moves it out of its own bounds
 }
 
 export const WindowBlind: React.FC<{
