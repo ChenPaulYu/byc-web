@@ -2,7 +2,7 @@
  * Hosts the instrument after Power on: frame readiness, GPU failure recovery, camera behavior,
  * ceiling-light state and navigation overlay. Optional media never gates the room's first frame.
  * Reads: the composed landing-scene modules (stage, MPC, overlays, shot.ts for the authored
- * camera frame, DuskRoom.tsx for the baked room, room.ts for the fallback's light palette, captions.ts for object introductions);
+ * camera frame, BakedRoom.tsx for the baked room, room.ts for the fallback's light palette, captions.ts for object introductions);
  * writes: navigation and focus state. The welcome gate lives in Home
  * so this module — and three.js — stay out of the first
  * paint.
@@ -14,7 +14,8 @@ import * as THREE from 'three';
 import { Environment, Lightformer } from '@react-three/drei';
 import { useNavigate } from 'react-router-dom';
 import { FocusAnchor, FocusCaption } from './landing/overlays';
-import { DuskRoom, loadDuskRoom } from './landing/DuskRoom';
+import { BakedRoom, loadBakedRoom } from './landing/BakedRoom';
+import { roomTime, skyNow, type RoomTime } from './landing/entrySky';
 import { CanvasErrorBoundary, StaticFallback } from './landing/fallback';
 import { SceneLifecycle } from './landing/SceneLifecycle';
 import { Stage, DESK_TOP_Y, FLOOR_Y } from './landing/Stage';
@@ -28,6 +29,16 @@ import { useEchoGame } from './landing/EchoGame';
 import { CameraDirector, type FlightRequest } from './landing/CameraDirector';
 import { authoredShot, CAPTION_HALO, FOOTBALL_FOCUS_DISTANCE } from './landing/shot';
 import { CAPTIONS, type Caption, type CaptionSubject } from './landing/captions';
+
+/** Keeps dark words readable where daylight falls on something dark. */
+const HALO = '[text-shadow:0_0_3px_rgba(255,255,255,.9),0_0_10px_rgba(255,255,255,.85),0_0_22px_rgba(255,255,255,.7)]';
+
+/** What the live parts stand in: only the pads, keys, knobs and the avatar are lit at runtime. */
+const LIVE_LIGHT: Record<RoomTime, { background: string; ambient: [number, string]; right: [number, string]; left: [number, string]; reflections: number }> = {
+  day: { background: '#dfe8ee', ambient: [1.5, '#eef3f8'], right: [0.7, '#fff4e4'], left: [2.2, '#fff6e8'], reflections: 0.7 },
+  dusk: { background: '#1b1a2b', ambient: [0.55, '#a9a3d6'], right: [2.1, '#ffb070'], left: [0.7, '#9aa4ff'], reflections: 0.3 },
+  night: { background: '#14182c', ambient: [0.45, '#a99cb4'], right: [2.0, '#ffb070'], left: [0.25, '#7d8cff'], reflections: 0.2 },
+};
 
 const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   const navigate = useNavigate();
@@ -43,14 +54,19 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
   const game = useEchoGame();
   // The baked room is the homepage; the live-lit one behind it stands in if its files cannot load.
   const [baked, setBaked] = useState<THREE.Group | 'failed' | null>(null);
-  const dusk = baked !== 'failed';
+  const isBaked = baked !== 'failed';
+  const [time] = useState(() => roomTime(skyNow()));
+  const live = LIVE_LIGHT[time];
+  const background = isBaked ? live.background : '#f9fafb';
+  /** Light words over a dark room, dark ones over daylight. */
+  const dark = isBaked && time !== 'day';
   const liveMpc = useRef<THREE.Group>(null);
   const loadRoom = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
-    loadDuskRoom(gl).then(setBaked, error => {
+    loadBakedRoom(gl, time).then(setBaked, error => {
       console.warn('The baked room could not load; showing the live-lit room.', error);
       setBaked('failed');
     });
-  }, []);
+  }, [time]);
   const gameActive = game.state.phase !== 'idle';
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -156,7 +172,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
     game.start();
   };
 
-  const navLink = `text-sm sm:text-lg md:text-xl transition-colors font-normal touch-manipulation ${dusk ? 'text-white/90 hover:text-[#ffc48a]' : 'text-neutral-800 hover:text-blue-600'}`;
+  const navLink = `text-sm sm:text-lg md:text-xl transition-colors font-normal touch-manipulation ${dark ? 'text-white/90 hover:text-[#ffc48a]' : 'text-neutral-900 hover:text-blue-700'}`;
 
   if (unavailable) return <StaticFallback />;
 
@@ -166,7 +182,8 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
       ref={attachSceneHost}
       data-game-phase={game.state.phase}
       data-echo-cue={game.cue?.key ?? ''}
-      className="w-full h-screen relative bg-[#1b1a2b] overflow-hidden"
+      className="w-full h-screen relative overflow-hidden"
+      style={{ backgroundColor: background }}
       onPointerDown={(e) => { didExploreRef.current = false; pointerDownAt.current = { x: e.clientX, y: e.clientY }; }}
     >
       <Canvas
@@ -181,17 +198,16 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         gl={{ toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1.06 }}
       >
         {baked && <SceneLifecycle onReady={onReady} />}
-        <color attach="background" args={['#f9fafb']} />
+        <color attach="background" args={[background]} />
 
-        {baked && baked !== 'failed' && <DuskRoom room={baked} live={liveMpc} lightsOn={ceilingOn}
+        {baked && baked !== 'failed' && <BakedRoom room={baked} live={liveMpc} lightsOn={ceilingOn}
           reducedMotion={reducedMotion} onDragChange={setIsDragging} wasADrag={wasADrag} />}
-        {/* Only the live MPC parts and the avatar are lit here; the room carries its own light. */}
-        {dusk && <>
-          <ambientLight intensity={0.55} color="#a9a3d6" />
-          <directionalLight position={[16, 9, 2]} intensity={2.1} color="#ffb070" />
-          <directionalLight position={[-18, 9, 6]} intensity={0.7} color="#9aa4ff" />
+        {isBaked && <>
+          <ambientLight intensity={live.ambient[0]} color={live.ambient[1]} />
+          <directionalLight position={[16, 9, 2]} intensity={live.right[0]} color={live.right[1]} />
+          <directionalLight position={[-18, 9, 6]} intensity={live.left[0]} color={live.left[1]} />
         </>}
-        {!dusk && <>
+        {!isBaked && <>
         {/* Broad daylight lifts the room; a single directional shadow retains contact/depth. */}
         <ambientLight intensity={ROOM.lighting.ambient * (ceilingOn ? 1 : 0.6)} color={ROOM.cool} />
         <directionalLight
@@ -231,19 +247,19 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
 
         {/* The avatar and samples start after the room, so they never share a slow line with it. */}
         {baked && <>
-        <group visible={!dusk}>
+        <group visible={!isBaked}>
         <Stage
           onOverview={handleOverview}
           onFocus={focusOn}
           footballDistance={FOOTBALL_FOCUS_DISTANCE}
-          backdrop={!dusk}
+          backdrop={!isBaked}
           ceilingOn={ceilingOn}
           onCeilingToggle={event => { if (!wasADrag(event)) setCeilingOn(on => !on); }}
         />
-        <DeskGear drawn={!dusk} onDragChange={setIsDragging} onFocus={focusOn} />
+        <DeskGear drawn={!isBaked} onDragChange={setIsDragging} onFocus={focusOn} />
         </group>
         <group ref={liveMpc}>
-        <Mpc still={dusk} onDragChange={setIsDragging} entered onFocus={focusOn} game={{ active: gameActive, phase: game.state.phase, cue: game.cue, onPad: game.onPad, onChallenge: event => { if (!wasADrag(event)) { if (gameActive) resetToOverview(); else startGame(); } } }} />
+        <Mpc still={isBaked} onDragChange={setIsDragging} entered onFocus={focusOn} game={{ active: gameActive, phase: game.state.phase, cue: game.cue, onPad: game.onPad, onChallenge: event => { if (!wasADrag(event)) { if (gameActive) resetToOverview(); else startGame(); } } }} />
         </group>
         </>}
         {!gameActive && sketchMode && (
@@ -256,7 +272,7 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
             the critical path of how the homepage is lit, and a downloaded asset besides.
             Lightformers cost nothing to fetch and can be tuned to this scene's near-white
             palette instead of to a photograph of a city. */}
-        <Environment key={dusk ? 'dusk' : 'day'} resolution={256} environmentIntensity={dusk ? 0.3 : 1}>
+        <Environment key={isBaked ? 'baked' : 'live'} resolution={256} environmentIntensity={isBaked ? live.reflections : 1}>
           <Lightformer form="rect" intensity={ROOM.lighting.windowReflection} color={ROOM.cool} scale={[14, 18, 1]} position={[-18, 10, 6]} target={[0, -2, 0]} />
           <Lightformer form="rect" intensity={ROOM.lighting.fillReflection} color={ROOM.warm} scale={[8, 7, 1]} position={[14, 8, 0]} target={[0, -2, 0]} />
         </Environment>
@@ -273,17 +289,17 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
       <div
         inert={isCameraClose || gameActive}
         aria-hidden={isCameraClose || gameActive}
-        className={`absolute inset-0 pointer-events-none p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-between ${dusk ? 'bg-[linear-gradient(to_bottom,rgba(16,12,22,.55),transparent_24%,transparent_78%,rgba(16,12,22,.45))]' : 'bg-[linear-gradient(to_bottom,rgba(255,255,255,.92),transparent_27%,transparent_65%,rgba(255,255,255,.88))]'} transition-opacity duration-500 ${
+        className={`absolute inset-0 pointer-events-none p-4 sm:p-6 md:p-8 lg:p-12 flex flex-col justify-between ${dark ? 'bg-[linear-gradient(to_bottom,rgba(16,12,22,.55),transparent_24%,transparent_78%,rgba(16,12,22,.45))]' : 'bg-[linear-gradient(to_bottom,rgba(255,255,255,.5),transparent_22%,transparent_80%,rgba(255,255,255,.4))]'} transition-opacity duration-500 ${
           isCameraClose || gameActive ? 'opacity-0' : 'opacity-100'
         }`}
       >
 
         {/* Header: Top Left */}
         <header className="z-10">
-          <h1 className={`text-3xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold font-sans tracking-tight mb-1 sm:mb-2 ${dusk ? 'text-white' : 'text-neutral-900'}`}>
+          <h1 className={`text-3xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-bold font-sans tracking-tight mb-1 sm:mb-2 ${dark ? 'text-white' : `text-neutral-900 ${HALO}`}`}>
             Bo-Yu Chen
           </h1>
-          <p className={`font-mono text-xs sm:text-sm md:text-base tracking-wide ${dusk ? 'text-white/90 [text-shadow:0_1px_6px_rgba(10,8,16,.95),0_0_14px_rgba(10,8,16,.8)]' : 'text-neutral-600'}`}>
+          <p className={`font-mono text-xs sm:text-sm md:text-base tracking-wide ${dark ? 'text-white/90 [text-shadow:0_1px_6px_rgba(10,8,16,.95),0_0_14px_rgba(10,8,16,.8)]' : 'w-fit rounded-full bg-white/70 px-2.5 py-0.5 -ml-2.5 text-neutral-800 backdrop-blur-sm'}`}>
             Researcher // Engineer // Builder
           </p>
         </header>
@@ -299,9 +315,9 @@ const LandingScene: React.FC<{ onReady: () => void }> = ({ onReady }) => {
           {/* Only visible buttons receive clicks; the wide nav's empty area must pass through
               to room objects such as the door-side light switch. */}
           <nav
-            className={`w-full sm:w-1/3 ${
+            className={`${dark ? 'w-full sm:w-1/3 pb-2 sm:pb-0' : 'w-fit mx-auto sm:mr-0 rounded-2xl bg-white/70 px-4 py-3 backdrop-blur-sm'} ${
               isCameraClose ? '' : '[&>button]:pointer-events-auto'
-            } flex sm:flex-col items-center sm:items-end gap-x-5 gap-y-2 sm:gap-4 justify-center sm:justify-end pb-2 sm:pb-0`}
+            } flex sm:flex-col items-center sm:items-end gap-x-5 gap-y-2 sm:gap-4 justify-center sm:justify-end`}
           >
             <button
               onClick={() => navigate('/about')}

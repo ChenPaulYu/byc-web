@@ -1,8 +1,11 @@
 /**
- * The sky behind the entry screen, by the visitor's own clock.
+ * The time of day on the homepage, by the visitor's own clock: the sky behind the entry screen,
+ * and which of the three baked rooms waits behind it. `?time=day|dusk|night` shows another hour.
  * Plain CSS on purpose: this is the first paint, before any picture or three.js.
- * Used by welcome.tsx and fallback.tsx.
+ * Used by welcome.tsx, fallback.tsx and LandingScene.tsx.
  */
+export type RoomTime = 'day' | 'dusk' | 'night';
+
 export interface EntrySky {
   name: 'morning' | 'day' | 'dusk' | 'night';
   /** Top to bottom. Text sits anywhere on it, so every stop must carry the ink. */
@@ -24,7 +27,12 @@ export function skyAt(hour: number): EntrySky {
   return SKIES.night;
 }
 
-export const skyNow = () => skyAt(new Date().getHours());
+export const roomTime = ({ name }: EntrySky): RoomTime => name === 'morning' ? 'day' : name;
+
+export const skyNow = (): EntrySky => {
+  const asked = new URLSearchParams(window.location.search).get('time');
+  return asked === 'day' || asked === 'dusk' || asked === 'night' ? SKIES[asked] : skyAt(new Date().getHours());
+};
 export const skyBackground = ({ stops: [top, middle, bottom] }: EntrySky) =>
   `linear-gradient(to bottom, ${top}, ${middle} 60%, ${bottom})`;
 

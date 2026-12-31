@@ -209,13 +209,13 @@ try {
   });
 
   await check('missing room pictures fall back to the live-lit room',
-    page => page.route('**/dusk/**', route => route.abort()), async page => {
+    page => page.route('**/room/**', route => route.abort()), async page => {
       await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('[data-scene-loading]'));
       await navigation(page);
     });
 
   // Only the live-lit fallback plays the video on the instrument's screen.
-  await check('paused video does not upload duplicate frames', async page => { await page.route('**/dusk/**', route => route.abort()); await page.addInitScript(() => {
+  await check('paused video does not upload duplicate frames', async page => { await page.route('**/room/**', route => route.abort()); await page.addInitScript(() => {
     window.videoUploads = 0;
     window.sceneVideos = [];
     const create = document.createElement.bind(document);
@@ -244,7 +244,7 @@ try {
 
   for (const room of ['baked', 'live-lit']) {
   await check(`repeated entry to the ${room} room releases graphics and video resources`, async page => {
-    if (room === 'live-lit') await page.route('**/dusk/**', route => route.abort());
+    if (room === 'live-lit') await page.route('**/room/**', route => route.abort());
     await page.addInitScript(() => {
     window.graphicsContexts = [];
     window.sceneVideos = [];

@@ -3,7 +3,7 @@
  *
  * A blind that runs by itself plays one recorded run and a knock as the rail lands. A blind pulled
  * by hand has no fixed length, so its sound follows the hand: the cord hisses with the speed, and
- * every slat that arrives or leaves gives one tick. Used by DuskBlind.tsx; ./audio plays it.
+ * every slat that arrives or leaves gives one tick. Used by WindowBlind.tsx; ./audio plays it.
  */
 import { loadRoomSound, playRoomSound, type RoomVoice } from './audio';
 

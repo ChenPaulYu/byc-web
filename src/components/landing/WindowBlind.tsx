@@ -1,5 +1,5 @@
 /**
- * DuskBlind — the wooden blind of the baked room, and what it does to the light.
+ * WindowBlind — the wooden blind of the baked room, and what it does to the light.
  *
  * Blender baked the room twice, blind up and blind down. `*-shade.webp` keeps the share of each
  * picture's light that is left when it is down; `shadeable` blends towards it, so the dusk leaves
@@ -7,7 +7,7 @@
  * the bottom rail (1), and the vertex shader gathers them on the rail the way a real blind does.
  *
  * A pull on the cord sets the blind by hand; a tap on the cord or the window sends it all the way.
- * Used by DuskRoom.tsx. The measures below repeat the ones the blind was modelled with.
+ * Used by BakedRoom.tsx. The measures below repeat the ones the blind was modelled with.
  */
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -65,7 +65,7 @@ export function foldable(mesh: THREE.Mesh, material: THREE.MeshBasicMaterial, dr
   mesh.frustumCulled = false; // the shader moves it out of its own bounds
 }
 
-export const DuskBlind: React.FC<{
+export const WindowBlind: React.FC<{
   room: THREE.Group;
   state: BlindState;
   reducedMotion: boolean;

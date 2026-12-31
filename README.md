@@ -42,12 +42,14 @@ chosen in `public/mpc.config.json` or MPC Assets and plays as it is.
 uploaded through the admin is packed losslessly into `dist/model.glb` by the production build;
 already-compressed models are left as supplied.
 
-The homepage room is drawn from `public/dusk`: `room.glb` (Draco, decoded by `public/draco`, copied
-from three.js) holds the shapes and one picture per group carries the light, rendered in Blender.
-Each picture comes as AVIF in a small size to open the room with, a medium one for phones and a full
-one; WebP copies serve browsers without AVIF. `*-shade` holds the light left when the window blind is
-down, and `public/sounds/blind.m4a` its sounds, generated with OpenAI audio. If the room cannot
-load, the live-lit room in `Stage.tsx` and `DeskGear.tsx` is shown instead.
+The homepage room is drawn from `public/room`: `room.glb` (Draco, decoded by `public/draco`, copied
+from three.js) holds the shapes, and `day`, `dusk` and `night` each hold one picture per group with
+that light, rendered in Blender. The visitor's clock chooses one of the three; `?time=day`,
+`?time=dusk` or `?time=night` shows another. Each picture comes as AVIF in a small size to open the
+room with, a medium one for phones and a full one; WebP copies serve browsers without AVIF. `*-shade`
+holds the light left when the window blind is down, and `public/sounds/blind.m4a` its sounds,
+generated with OpenAI audio. If the room cannot load, the live-lit room in `Stage.tsx` and
+`DeskGear.tsx` is shown instead.
 
 ### Admin Dashboard
 

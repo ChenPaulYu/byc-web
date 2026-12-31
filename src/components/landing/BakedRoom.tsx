@@ -1,10 +1,11 @@
 /**
- * DuskRoom — the still room at dusk, with its light already in the pictures.
+ * BakedRoom — the still room by day, at dusk or at night, with its light already in the pictures.
  *
- * Blender built and lit the room; public/dusk holds one shape per picture plus the photograph
- * outside the window. Nothing here is lit at runtime. Parts that move are separate meshes that
+ * Blender built the room once and lit it three times. public/room holds one model and, for each
+ * time of day, one picture per group plus the photograph outside the window; a visit loads one of
+ * the three. Nothing here is lit at runtime. Parts that move are separate meshes that
  * follow the live scene: `pad00..15` the MPC's pads, `fader0..1` the mixer's caps. `blind` and
- * `knob` belong to DuskBlind.tsx. Stage and
+ * `knob` belong to WindowBlind.tsx. Stage and
  * DeskGear stay mounted but unseen, because they still own every click, drag and focus flight.
  *
  * Reads: the live MPC group, `userData.pad` (primitives.tsx) and `userData.fader` (DeskGear.tsx).
@@ -15,26 +16,26 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DuskBlind, foldable, newShade, shadeable, type BlindState, type Drop } from './DuskBlind';
+import type { RoomTime } from './entrySky';
+import { WindowBlind, foldable, newShade, shadeable, type BlindState, type Drop } from './WindowBlind';
 
 const PICTURES = ['wall', 'desk', 'gear', 'rest', 'back', 'blind', 'out'] as const;
 /** Pictures that lose light when the blind comes down. */
 const SHADED = ['wall', 'desk', 'gear', 'rest', 'back'];
-const NIGHT = '#1b1a2b';
 const LIT = new THREE.Color('#ffffff');
 const DIMMED = new THREE.Color('#6a6a86');
 /** Small pictures open the door, then the ones that suit this screen replace them. */
 type Size = 'small' | 'medium' | 'full';
 /** AVIF is a third smaller at the same error. Browsers without it get WebP, no larger than medium. */
 let avif = true;
-const pictureUrl = (name: string, size: Size) => {
+const pictureUrl = (time: RoomTime, name: string, size: Size) => {
   const shown = !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
-  return `/dusk/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
+  return `/room/${time}/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
 };
 
 /** Decoded off the main thread, so a large picture arriving late does not stop the room. */
-async function decodePicture(name: string, size: Size): Promise<ImageBitmap> {
-  const url = pictureUrl(name, size), wasAvif = avif;
+async function decodePicture(time: RoomTime, name: string, size: Size): Promise<ImageBitmap> {
+  const url = pictureUrl(time, name, size), wasAvif = avif;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   const file = await response.blob();
@@ -43,7 +44,7 @@ async function decodePicture(name: string, size: Size): Promise<ImageBitmap> {
   } catch (error) {
     if (!wasAvif) throw error;
     avif = false;
-    return decodePicture(name, size);
+    return decodePicture(time, name, size);
   }
 }
 const PAD_REST_Y = 0.1;
@@ -66,8 +67,8 @@ function padMaterial(source: THREE.MeshBasicMaterial): PadMaterial {
   return material;
 }
 
-async function loadPicture(gl: THREE.WebGLRenderer, name: string, size: Size): Promise<THREE.Texture> {
-  const image = await decodePicture(name, size);
+async function loadPicture(gl: THREE.WebGLRenderer, time: RoomTime, name: string, size: Size): Promise<THREE.Texture> {
+  const image = await decodePicture(time, name, size);
   const map = new THREE.Texture(image);
   map.addEventListener('dispose', () => image.close());
   map.needsUpdate = true;
@@ -80,12 +81,12 @@ async function loadPicture(gl: THREE.WebGLRenderer, name: string, size: Size): P
   return map;
 }
 
-export async function loadDuskRoom(gl: THREE.WebGLRenderer): Promise<THREE.Group> {
+export async function loadBakedRoom(gl: THREE.WebGLRenderer, time: RoomTime): Promise<THREE.Group> {
   const draco = new DRACOLoader().setDecoderPath('/draco/');
   draco.preload(); // alongside the room, not after it
   const [gltf, ...maps] = await Promise.all([
-    new GLTFLoader().setDRACOLoader(draco).loadAsync('/dusk/room.glb'),
-    ...PICTURES.map(name => loadPicture(gl, name, 'small')),
+    new GLTFLoader().setDRACOLoader(draco).loadAsync('/room/room.glb'),
+    ...PICTURES.map(name => loadPicture(gl, time, name, 'small')),
   ]);
   draco.dispose(); // its workers are not needed again
   const materials = new Map<string, THREE.MeshBasicMaterial>(PICTURES.map((name, i) => [
@@ -96,12 +97,12 @@ export async function loadDuskRoom(gl: THREE.WebGLRenderer): Promise<THREE.Group
   // Nearly 1 MB that only matters once someone reaches for the blind.
   let shading: Promise<void> | undefined;
   const loadShades = () => shading ??= Promise.all(SHADED.map(async name => {
-    shades[name].value = await loadPicture(gl, `${name}-shade`, 'full');
+    shades[name].value = await loadPicture(gl, time, `${name}-shade`, 'full');
   })).then(() => {}, () => { shading = undefined; throw new Error('blind shades'); });
-  gltf.scene.userData = { blind: { drop, dim, loadShades } satisfies BlindState };
+  gltf.scene.userData = { time, blind: { drop, dim, loadShades } satisfies BlindState };
   const picture = (name: string) => {
     const material = materials.get(name);
-    if (!material) throw new Error(`public/dusk/room.glb: no picture for "${name}"`);
+    if (!material) throw new Error(`public/room/room.glb: no picture for "${name}"`);
     return material;
   };
   for (const name of SHADED) shadeable(picture(name), dim, shades[name]);
@@ -132,7 +133,7 @@ export async function loadDuskRoom(gl: THREE.WebGLRenderer): Promise<THREE.Group
 }
 
 /** Replace the opening pictures one by one, desk first. A picture that fails simply stays small. */
-async function sharpenDuskRoom(gl: THREE.WebGLRenderer, room: THREE.Group, isCurrent: () => boolean) {
+async function sharpenRoom(gl: THREE.WebGLRenderer, room: THREE.Group, isCurrent: () => boolean) {
   const users = new Map<THREE.Texture, Set<THREE.MeshBasicMaterial>>();
   room.traverse(object => {
     if (!(object as THREE.Mesh).isMesh) return;
@@ -145,7 +146,7 @@ async function sharpenDuskRoom(gl: THREE.WebGLRenderer, room: THREE.Group, isCur
   for (const name of ['gear', 'desk', 'wall', 'out', 'rest', 'back', 'blind']) {
     const mesh = room.getObjectByName(name) as THREE.Mesh;
     const small = (mesh.material as THREE.MeshBasicMaterial).map!;
-    const map = await loadPicture(gl, name, size).catch(() => null);
+    const map = await loadPicture(gl, room.userData.time, name, size).catch(() => null);
     if (!isCurrent()) { map?.dispose(); return; }
     if (!map) continue;
     for (const material of users.get(small)!) material.map = map;
@@ -221,11 +222,11 @@ function dressLiveParts(live: THREE.Object3D): () => void {
 interface Follower { live: THREE.Object3D; baked: THREE.Object3D; from: THREE.Vector3; rest: THREE.Vector3 }
 const scratch = new THREE.Vector3();
 
-export const DuskRoom: React.FC<{
+export const BakedRoom: React.FC<{
   room: THREE.Group;
   live: React.RefObject<THREE.Group | null>;
   lightsOn: boolean;
-} & Omit<React.ComponentProps<typeof DuskBlind>, 'room' | 'state'>> = ({ room, live, lightsOn, ...blind }) => {
+} & Omit<React.ComponentProps<typeof WindowBlind>, 'room' | 'state'>> = ({ room, live, lightsOn, ...blind }) => {
   const { scene, gl } = useThree();
   const pads = useMemo(() => Array.from({ length: 16 }, (_, i) => {
     const mesh = room.getObjectByName(`pad${String(i).padStart(2, '0')}`) as THREE.Mesh;
@@ -244,7 +245,7 @@ export const DuskRoom: React.FC<{
 
   useEffect(() => {
     let current = true;
-    void sharpenDuskRoom(gl, room, () => current);
+    void sharpenRoom(gl, room, () => current);
     return () => { current = false; };
   }, [gl, room]);
 
@@ -254,12 +255,6 @@ export const DuskRoom: React.FC<{
     const id = window.setTimeout(() => { if (live.current) restore = dressLiveParts(live.current); }, 60);
     return () => { window.clearTimeout(id); restore(); };
   }, [live]);
-
-  useEffect(() => {
-    const was = scene.background;
-    scene.background = new THREE.Color(NIGHT);
-    return () => { scene.background = was; };
-  }, [scene]);
 
   useFrame((_, delta) => {
     if (!livePads.current.length) {
@@ -295,7 +290,7 @@ export const DuskRoom: React.FC<{
   return (
     <>
       <primitive object={room} />
-      <DuskBlind room={room} state={room.userData.blind} {...blind} />
+      <WindowBlind room={room} state={room.userData.blind} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />
     </>
   );

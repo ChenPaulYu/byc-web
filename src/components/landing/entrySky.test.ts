@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { skyAt } from './entrySky';
+import { roomTime, skyAt } from './entrySky';
 
 test('every hour has the sky of its part of the day', () => {
   const names = Array.from({ length: 24 }, (_, hour) => skyAt(hour).name);
   assert.deepEqual([names[4], names[5], names[8], names[16], names[19], names[0]],
     ['night', 'morning', 'day', 'dusk', 'night', 'night']);
+  assert.deepEqual([4, 5, 8, 16, 19].map(hour => roomTime(skyAt(hour))), ['night', 'day', 'day', 'dusk', 'night']);
 });
 
 test('text stays readable on every part of every sky', () => {

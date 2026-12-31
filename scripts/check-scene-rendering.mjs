@@ -64,7 +64,7 @@ try {
   console.log('PASS baked room: few draws, faders follow, blind comes down');
 
   // Without its files the live-lit room must appear; the rest of this gate measures that room.
-  await page.route('**/dusk/**', route => route.abort());
+  await page.route('**/room/**', route => route.abort());
   await enter();
   assert.equal(await page.evaluate(() => Boolean(window.sceneState.scene.getObjectByName('back'))), false);
   await page.waitForFunction(() => window.sceneState.scene.getObjectByName('avaturn_body'));
