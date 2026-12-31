@@ -38,9 +38,8 @@ loop is wrapped in its own tail and head and carries its true length in its name
 master, run `npm run samples:encode` (requires FFmpeg) and commit both files. Any other file can be
 chosen in `public/mpc.config.json` or MPC Assets and plays as it is.
 
-`public/model.glb` ships already compressed (WebP textures at 256 px, meshopt geometry). A model
-uploaded through the admin is packed losslessly into `dist/model.glb` by the production build;
-already-compressed models are left as supplied.
+`public/model.glb`, the figure that used to stand on the instrument, is no longer shown. The admin
+can still replace it, and the production build still packs it.
 
 The homepage room is drawn from `public/room`: `room.glb` (Draco, decoded by `public/draco`, copied
 from three.js) holds the shapes, and `day`, `dusk` and `night` each hold one picture per group with
@@ -48,10 +47,11 @@ that light, rendered in Blender. The hour in Taipei chooses, and around dawn and
 dusk two of them are blended (`timeOfDay.ts` holds the hours). `?time=day`, `dusk`, `night` or a time
 such as `?time=17:30` shows another. Each picture comes as AVIF in a small size to open the
 room with, a medium one for phones and a full one; WebP copies serve browsers without AVIF. The chair is lit at four
-quarter turns, `ball` and `floor` hold the light the football takes from its place. `*-shade`
+quarter turns, `ball` and `floor` hold the light the football takes from its place. `*-desk` and `*-globe` hold what turning
+either lamp over does to the light, and `*-shade`
 holds the light left when the window blind is down, and `public/sounds/blind.m4a` its sounds;
-those, the voices of the two toys (`pals.m4a`) and the footsteps (`steps.m4a`) were generated with
-OpenAI audio. Visitors walk: a tap on the floor, the wheel, a pinch or the up and down arrows (`walk.ts`). If the room cannot load, the live-lit room in `Stage.tsx` and
+those, the voices of the two toys (`pals.m4a`) and the footsteps (`steps.m4a`) and
+the small things (`things.m4a`, `tunes.m4a`) were generated with OpenAI audio. Visitors walk: a tap on the floor, the wheel, a pinch or the up and down arrows (`walk.ts`). If the room cannot load, the live-lit room in `Stage.tsx` and
 `DeskGear.tsx` is shown instead.
 
 ### Admin Dashboard

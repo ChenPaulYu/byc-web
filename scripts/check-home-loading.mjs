@@ -170,24 +170,7 @@ try {
       });
   }
 
-  let avatarError;
-  const modelFailure = 'Could not load /model.glb: Failed to fetch';
-  await check('failed avatar retains the room and navigation', async page => {
-    avatarError = page.waitForEvent('pageerror', error => error.message === modelFailure);
-    // Keep an earlier navigation failure as the reported cause if cleanup closes this page
-    // before verify() can await the expected model error.
-    void avatarError.catch(() => {});
-    await page.route('**/model.glb', route => route.abort());
-  }, async page => {
-    await avatarError;
-    await page.waitForFunction(() => document.querySelector('canvas') && !document.querySelector('[data-scene-loading]'));
-    await navigation(page);
-    // R3F reports caught render errors through window.reportError as well. Verify the room
-    // after that exact injected failure, rather than suppressing or ignoring other errors.
-  }, [modelFailure]);
-
-  await check('slow model and video do not cover the rendered room', async page => {
-    await page.route('**/model.glb', () => {});
+  await check('slow video does not cover the rendered room', async page => {
     await page.route('**/animation.mp4', () => {});
   }, async page => {
     await page.locator('canvas').waitFor();

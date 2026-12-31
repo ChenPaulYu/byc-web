@@ -117,10 +117,6 @@ export function useLayoutControls(): LayoutControls {
       if (DEV_CONTROLS_ENABLED) console.log(`Screen Height: ${value}`);
     });
     // Bezel controls removed per user request
-    screenFolder.add(guiProxy, 'avatarScale', 0.1, 2).step(0.01).name('Avatar Scale').onChange((value: number) => {
-      setPositions(prev => ({ ...prev, avatarScale: value }));
-      if (DEV_CONTROLS_ENABLED) console.log(`Avatar Scale: ${value}`);
-    });
 
 
 
@@ -167,7 +163,6 @@ export function useLayoutControls(): LayoutControls {
           console.log('Pads Section:', { x: positions.padsSectionX, z: positions.padsSectionZ, size: positions.padSize, spacing: positions.padSpacing, height: positions.padHeight });
           console.log('Screen Section:', { x: positions.screenSectionX, z: positions.screenSectionZ, width: positions.screenWidth, depth: positions.screenDepth, height: positions.screenHeight });
           console.log('Logo Size:', { mainSize: positions.logoMainSize, subSize: positions.logoSubSize });
-          console.log('Avatar Scale:', positions.avatarScale);
           console.log('Transport Buttons:', { zOffset: positions.buttonsOffsetZ });
           console.log('=== END VALUES ===');
         }
@@ -184,8 +179,7 @@ export function useLayoutControls(): LayoutControls {
         padSize: positions.padSize,
         padSpacing: positions.padSpacing,
         screenWidth: positions.screenWidth,
-        screenDepth: positions.screenDepth,
-        avatarScale: positions.avatarScale
+        screenDepth: positions.screenDepth
       });
     }
   }, [positions]);

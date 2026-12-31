@@ -67,12 +67,10 @@ try {
   await page.route('**/room/**', route => route.abort());
   await enter();
   assert.equal(await page.evaluate(() => Boolean(window.sceneState.scene.getObjectByName('back'))), false);
-  await page.waitForFunction(() => window.sceneState.scene.getObjectByName('avaturn_body'));
   await page.evaluate(async () => {
     await document.fonts.ready;
     // Freeze only animated decorations in this visual probe; production behavior is untouched.
     const { scene, gl } = window.sceneState;
-    scene.getObjectByName('echo-avatar').visible = false;
     scene.traverse(object => {
       const map = object.material?.map;
       if (map?.isVideoTexture || (map?.image?.width === 128 && map?.image?.height === 96)) object.visible = false;
@@ -109,7 +107,7 @@ try {
       const { scene, camera } = window.sceneState;
       // The instrument's own case: large, still and close to the light.
       let desk;
-      scene.getObjectByName('echo-avatar').parent.parent.parent.traverse(object => { if (!desk && object.castShadow) desk = object; });
+      scene.getObjectByName('echo-screen').parent.parent.parent.traverse(object => { if (!desk && object.castShadow) desk = object; });
       window.testCaster ??= desk;
       if (mutation === 'move') window.testCaster.position.x += 2;
       if (mutation === 'hide') window.testCaster.visible = false;

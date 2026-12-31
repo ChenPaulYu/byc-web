@@ -17,8 +17,10 @@ import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DeskPals, PALS, PALS_RISE } from './DeskPals';
+import { PartTable } from './partMotion';
 import { PICTURES, RoomPictures, type PictureName } from './roomPictures';
 import type { FocusHandler } from './CameraDirector';
+import { RoomThings } from './RoomThings';
 import type { RoomLight } from './timeOfDay';
 import { CHAIR_AXIS, RoomToys } from './RoomToys';
 import type { Visitor } from './walk';
@@ -46,8 +48,11 @@ function padMaterial(pictures: RoomPictures): PadMaterial {
   return material;
 }
 
+/** Groups whose geometry carries the numbers of its movable things (partMotion.ts). */
+const NUMBERED: readonly string[] = ['wall', 'gear', 'rest', 'back'];
+
 /** What `loadBakedRoom` leaves in the group's `userData`. */
-interface RoomData { pictures: RoomPictures; blind: BlindState; chair: THREE.Object3D; pals: THREE.Object3D[]; ballSkin: THREE.Texture }
+interface RoomData { pictures: RoomPictures; parts: PartTable; blind: BlindState; chair: THREE.Object3D; pals: THREE.Object3D[]; ballSkin: THREE.Texture }
 
 export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): Promise<THREE.Group> {
   const draco = new DRACOLoader().setDecoderPath('/draco/');
@@ -61,14 +66,15 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
   ballSkin.colorSpace = THREE.SRGBColorSpace;
   ballSkin.anisotropy = 4;
   const drop = { value: 0 };
+  const parts = new PartTable();
   const chair = new THREE.Group();
   chair.position.copy(CHAIR_AXIS);
   const pals = PALS.map(({ name, at }) => { const pal = new THREE.Group(); pal.name = name; pal.position.copy(at); return pal; });
-  gltf.scene.userData = { pictures, chair, pals, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
+  gltf.scene.userData = { pictures, parts, chair, pals, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
   const shared = new Map<PictureName, THREE.MeshBasicMaterial>();
   const material = (name: PictureName) => {
     if (!(PICTURES as readonly string[]).includes(name)) throw new Error(`public/room/room.glb: no picture for "${name}"`);
-    if (!shared.has(name)) shared.set(name, pictures.material(name));
+    if (!shared.has(name)) shared.set(name, pictures.material(name, {}, NUMBERED.includes(name) ? parts.movable : undefined));
     return shared.get(name)!;
   };
   gltf.scene.traverse(object => {
@@ -93,6 +99,14 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
     from.attach(part);
   };
   gltf.scene.updateMatrixWorld(true);
+  for (const name of NUMBERED) { // pivots are given in room units
+    const mesh = gltf.scene.getObjectByName(name) as THREE.Mesh;
+    mesh.geometry.applyMatrix4(mesh.matrixWorld);
+    mesh.position.set(0, 0, 0);
+    mesh.quaternion.identity();
+    mesh.scale.set(1, 1, 1);
+    mesh.frustumCulled = false;
+  }
   chair.updateMatrixWorld();
   hang('chair', chair); // seat, back and arms; the foot belongs to the still room
   hang('net', chair);
@@ -200,13 +214,13 @@ export const BakedRoom: React.FC<{
   const faders = useRef<Follower[]>([]);
   const glow = useRef<THREE.PointLight>(null);
 
-  const { pictures, blind: blindState, chair, pals, ballSkin } = room.userData as RoomData;
+  const { pictures, parts, blind: blindState, chair, pals, ballSkin } = room.userData as RoomData;
   const leaving = useRef(0);
   useEffect(() => {
     window.clearTimeout(leaving.current); // StrictMode leaves and comes straight back
     void pictures.sharpen();
-    return () => { leaving.current = window.setTimeout(() => pictures.dispose()); };
-  }, [pictures]);
+    return () => { leaving.current = window.setTimeout(() => { pictures.dispose(); parts.dispose(); }); };
+  }, [pictures, parts]);
   useEffect(() => { pictures.follow(light); }, [pictures, light]);
 
   useEffect(() => {
@@ -251,6 +265,7 @@ export const BakedRoom: React.FC<{
     <>
       <primitive object={room} />
       <RoomToys pictures={pictures} turn={chair} skin={ballSkin} onDragChange={blind.onDragChange} onFocus={onFocus} focusDistance={ballDistance} visitor={visitor} />
+      <RoomThings pictures={pictures} parts={parts} reducedMotion={blind.reducedMotion} wasADrag={blind.wasADrag} />
       <DeskPals bodies={pals} reducedMotion={blind.reducedMotion} onDragChange={blind.onDragChange} />
       <WindowBlind room={room} state={blindState} {...blind} />
       <pointLight ref={glow} position={[-2.2, 0.4, 0]} color="#ffb48a" distance={8} intensity={0} />

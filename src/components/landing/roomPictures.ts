@@ -6,6 +6,7 @@
  * applied to each before they are mixed. Used by BakedRoom.tsx; timeOfDay.ts says what to show.
  */
 import * as THREE from 'three';
+import { LAMP_TINT } from './lampTint';
 import type { RoomLight, RoomTime } from './timeOfDay';
 
 /** `chair0` is the chair as it stands. `ball` holds the light on a white ball by direction, `floor` by place. */
@@ -29,7 +30,7 @@ type Size = 'small' | 'medium' | 'full';
 /** AVIF is a third smaller at the same error. Browsers without it get WebP, no larger than medium. */
 let avif = true;
 const pictureUrl = (time: RoomTime, name: string, size: Size) => {
-  const shown = TINY.includes(name) ? 'full' : !avif && size === 'full' && !name.endsWith('-shade') ? 'medium' : size;
+  const shown = TINY.includes(name) ? 'full' : !avif && size === 'full' && !EXTRA.test(name) ? 'medium' : size;
   return `/room/${time}/${name}${shown === 'full' ? '' : `-${shown}`}.${avif ? 'avif' : 'webp'}`;
 };
 
@@ -48,13 +49,24 @@ async function decodePicture(time: RoomTime, name: string, size: Size): Promise<
   }
 }
 
+/** `-shade`, `-desk` and `-globe` pictures come in one size. */
+const EXTRA = /-(shade|desk|globe)$/;
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
 interface Shown { size: Size; map: THREE.Texture }
 /** One time of day, as far as it has been loaded. */
-interface LightSet { maps: Map<PictureName, Shown>; shades: Map<PictureName, THREE.Texture> }
+interface LightSet { maps: Map<PictureName, Shown>; shades: Map<PictureName, THREE.Texture>; lamps: Record<Lamp, Map<PictureName, THREE.Texture>> }
 type Slot<T> = { value: T };
+
+/** The lamp by the desk and the round one on the cabinet. */
+export type Lamp = 'desk' | 'globe';
+const LAMPS: readonly Lamp[] = ['desk', 'globe'];
+/** Pictures baked again with either lamp the other way round; the rest is only tinted. */
+const LAMPED: readonly PictureName[] = ['wall', 'desk', 'gear', 'rest', 'back'];
+/** By day the lamps are off until someone turns them on; else on until someone turns them off. */
+const BURNS: Record<RoomTime, boolean> = { day: false, dusk: true, night: true };
+interface LampSlots { deskA: Slot<THREE.Texture>; deskB: Slot<THREE.Texture>; globeA: Slot<THREE.Texture>; globeB: Slot<THREE.Texture> }
 interface Slots { mapA: Slot<THREE.Texture>; mapB: Slot<THREE.Texture>; shadeA: Slot<THREE.Texture>; shadeB: Slot<THREE.Texture> }
 
 const newSlots = (): Slots => ({ mapA: { value: white }, mapB: { value: white }, shadeA: { value: white }, shadeB: { value: white } });
@@ -63,10 +75,11 @@ const copySlots = (to: Slots, from: Slots) => { for (const key of ['mapA', 'mapB
 const ROOM_LIGHT = `
   uniform sampler2D uMapA, uMapB, uShadeA, uShadeB;
   uniform float uMix, uDim;
+  uniform vec3 uTintA, uTintB;
   vec3 lightOf(sampler2D picture, sampler2D shade, vec2 at) {
     return texture2D(picture, at).rgb * mix(vec3(1.), texture2D(shade, at).rgb, uDim);
   }
-  vec3 roomLight(vec2 at) { return mix(lightOf(uMapA, uShadeA, at), lightOf(uMapB, uShadeB, at), uMix); }
+  vec3 roomLight(vec2 at) { return mix(lightOf(uMapA, uShadeA, at) * uTintA, lightOf(uMapB, uShadeB, at) * uTintB, uMix); }
 `;
 
 export class RoomPictures {
@@ -77,6 +90,13 @@ export class RoomPictures {
   private readonly slots: Record<PictureName, Slots>;
   private light: RoomLight;
   private shading = false;
+  /** What the visitor made of each lamp; null leaves it to the time of day. */
+  private readonly lampOn: Record<Lamp, boolean | null> = { desk: null, globe: null };
+  private readonly lampSlots: Record<string, LampSlots>;
+  /** How far each picture is turned to the other state of a lamp: desk `from` and `to`, globe `from` and `to`. */
+  private readonly lampMix = { value: new THREE.Vector4() };
+  private readonly tintA = { value: new THREE.Color(1, 1, 1) };
+  private readonly tintB = { value: new THREE.Color(1, 1, 1) };
   private turned = false;
   /** The two quarter turns the chair stands between, and how far it is from the first to the second. */
   private readonly chairNear = newSlots();
@@ -90,6 +110,7 @@ export class RoomPictures {
   private constructor(private readonly gl: THREE.WebGLRenderer, light: RoomLight) {
     this.light = light;
     this.slots = Object.fromEntries([...PICTURES, ...TURNED].map(name => [name, newSlots()])) as Record<PictureName, Slots>;
+    this.lampSlots = Object.fromEntries(LAMPED.map(name => [name, { deskA: { value: white }, deskB: { value: white }, globeA: { value: white }, globeB: { value: white } }]));
   }
 
   /** Resolves with small pictures, enough to open the room with. */
@@ -102,7 +123,16 @@ export class RoomPictures {
 
   /** A material that shows one picture. Pass `extend` to add to its shader; its text tells programs apart. */
   material(name: PictureName, options: THREE.MeshBasicMaterialParameters = {}, extend?: THREE.Material['onBeforeCompile']) {
-    return this.lit(this.slots[name], 'diffuseColor.rgb *= roomLight(vMapUv);', options, extend);
+    const lamps = this.lampSlots[name];
+    if (!lamps) return this.lit(this.slots[name], 'diffuseColor.rgb *= roomLight(vMapUv);', options, extend);
+    return this.lit(this.slots[name], `
+      vec3 lampsA = mix(vec3(1.), texture2D(uDeskA, vMapUv).rgb * 2., uLamps.x) * mix(vec3(1.), texture2D(uGlobeA, vMapUv).rgb * 2., uLamps.z);
+      vec3 lampsB = mix(vec3(1.), texture2D(uDeskB, vMapUv).rgb * 2., uLamps.y) * mix(vec3(1.), texture2D(uGlobeB, vMapUv).rgb * 2., uLamps.w);
+      diffuseColor.rgb *= mix(lightOf(uMapA, uShadeA, vMapUv) * lampsA, lightOf(uMapB, uShadeB, vMapUv) * lampsB, uMix);`, options, (shader, renderer) => {
+      Object.assign(shader.uniforms, { uDeskA: lamps.deskA, uDeskB: lamps.deskB, uGlobeA: lamps.globeA, uGlobeB: lamps.globeB, uLamps: this.lampMix });
+      shader.fragmentShader = `uniform sampler2D uDeskA, uDeskB, uGlobeA, uGlobeB;\nuniform vec4 uLamps;\n${shader.fragmentShader}`;
+      extend?.call(shader, shader, renderer);
+    }, `lamps:${extend?.toString() ?? ''}`);
   }
 
   /** The chair keeps the room's light where it is while it turns under it. See `turnChair`. */
@@ -110,7 +140,7 @@ export class RoomPictures {
     const next = this.chairNext, turn = this.chairTurn;
     return this.lit(this.chairNear, `
       vec3 nextA = lightOf(uNextA, uNextShadeA, vMapUv), nextB = lightOf(uNextB, uNextShadeB, vMapUv);
-      diffuseColor.rgb *= mix(roomLight(vMapUv), mix(nextA, nextB, uMix), uTurn);`, options, function chair(shader) {
+      diffuseColor.rgb *= mix(roomLight(vMapUv), mix(nextA * uTintA, nextB * uTintB, uMix), uTurn);`, options, function chair(shader) {
       Object.assign(shader.uniforms, { uNextA: next.mapA, uNextB: next.mapB, uNextShadeA: next.shadeA, uNextShadeB: next.shadeB, uTurn: turn });
       shader.fragmentShader = `uniform sampler2D uNextA, uNextB, uNextShadeA, uNextShadeB;\nuniform float uTurn;\n${shader.fragmentShader}`;
     });
@@ -141,11 +171,11 @@ export class RoomPictures {
     });
   }
 
-  private lit(slots: Slots, light: string, options: THREE.MeshBasicMaterialParameters, extend?: THREE.Material['onBeforeCompile']) {
+  private lit(slots: Slots, light: string, options: THREE.MeshBasicMaterialParameters, extend?: THREE.Material['onBeforeCompile'], key = extend?.toString() ?? '') {
     const material = new THREE.MeshBasicMaterial({ map: white, side: THREE.DoubleSide, toneMapped: false, ...options });
-    material.customProgramCacheKey = () => `room:${light}${extend?.toString() ?? ''}`;
+    material.customProgramCacheKey = () => `room:${light}${key}`;
     material.onBeforeCompile = (shader, renderer) => {
-      Object.assign(shader.uniforms, { uMapA: slots.mapA, uMapB: slots.mapB, uShadeA: slots.shadeA, uShadeB: slots.shadeB, uMix: this.mix, uDim: this.dim });
+      Object.assign(shader.uniforms, { uMapA: slots.mapA, uMapB: slots.mapB, uShadeA: slots.shadeA, uShadeB: slots.shadeB, uMix: this.mix, uDim: this.dim, uTintA: this.tintA, uTintB: this.tintB });
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `${ROOM_LIGHT}\nvoid main() {`)
         .replace('#include <map_fragment>', light);
@@ -161,6 +191,42 @@ export class RoomPictures {
     copySlots(this.chairNear, this.slots[CHAIR[first]]);
     copySlots(this.chairNext, this.slots[CHAIR[(first + 1) % 4]]);
     this.chairTurn.value = quarter - Math.floor(quarter);
+  }
+
+  /** Is this lamp burning now? */
+  burns(lamp: Lamp): boolean {
+    return this.lampOn[lamp] ?? BURNS[this.light.mix > 0.5 ? this.light.to : this.light.from];
+  }
+
+  /** Turn a lamp over. The switch works at once; the room follows as soon as its pictures are here. */
+  turnLamp(lamp: Lamp): boolean {
+    const on = this.lampOn[lamp] = !this.burns(lamp);
+    void this.loadLamp(lamp).catch(() => {});
+    return on;
+  }
+
+  loadLamp(lamp: Lamp): Promise<void> {
+    return this.queue(async () => {
+      await Promise.all(this.times().flatMap(time => this.fetchLamp(time, lamp)));
+      if (!this.disposed) this.show();
+    });
+  }
+
+  /** Every frame: a filament takes a moment to warm and to die. */
+  tick(seconds: number) {
+    const ease = 1 - Math.exp(-16 * seconds), { x, y, z, w } = this.lampMix.value, { from, to } = this.light;
+    const wish = (lamp: Lamp, time: RoomTime) => {
+      const on = this.lampOn[lamp];
+      return on !== null && on !== BURNS[time] && this.sets.get(time)?.lamps[lamp].size === LAMPED.length ? 1 : 0;
+    };
+    const goal = [wish('desk', from), wish('desk', to), wish('globe', from), wish('globe', to)];
+    this.lampMix.value.set(x + (goal[0] - x) * ease, y + (goal[1] - y) * ease, z + (goal[2] - z) * ease, w + (goal[3] - w) * ease);
+    const tint = (colour: THREE.Color, time: RoomTime, desk: number, globe: number) => {
+      const a = LAMP_TINT[time].desk, b = LAMP_TINT[time].globe;
+      colour.setRGB((1 + (a[0] - 1) * desk) * (1 + (b[0] - 1) * globe), (1 + (a[1] - 1) * desk) * (1 + (b[1] - 1) * globe), (1 + (a[2] - 1) * desk) * (1 + (b[2] - 1) * globe));
+    };
+    tint(this.tintA.value, from, this.lampMix.value.x, this.lampMix.value.z);
+    tint(this.tintB.value, to, this.lampMix.value.y, this.lampMix.value.w);
   }
 
   /** The chair's light at its other three sides. Until it is here, the chair takes its first light with it. */
@@ -197,6 +263,7 @@ export class RoomPictures {
       try {
         await Promise.all(missing().flatMap(time =>
           [...PICTURES.map(name => this.fetch(time, name, 'medium')),
+            ...LAMPS.filter(lamp => this.lampOn[lamp] !== null).flatMap(lamp => this.fetchLamp(time, lamp)),
             ...this.turned ? this.fetchTurned(time) : [], ...this.shading ? this.fetchShades(time) : []]));
       } catch { return; } // the next turn of the clock tries again
       if (this.disposed) return;
@@ -248,13 +315,20 @@ export class RoomPictures {
       slot.shadeA.value = from.shades.get(shown) ?? white;
       slot.shadeB.value = to.shades.get(shown) ?? white;
     }
+    for (const name of LAMPED) {
+      const slot = this.lampSlots[name];
+      slot.deskA.value = from.lamps.desk.get(name) ?? white;
+      slot.deskB.value = to.lamps.desk.get(name) ?? white;
+      slot.globeA.value = from.lamps.globe.get(name) ?? white;
+      slot.globeB.value = to.lamps.globe.get(name) ?? white;
+    }
     this.mix.value = this.light.mix;
     this.turnChair(this.chairAngle);
   }
 
   private setOf(time: RoomTime): LightSet {
     let set = this.sets.get(time);
-    if (!set) this.sets.set(time, set = { maps: new Map(), shades: new Map() });
+    if (!set) this.sets.set(time, set = { maps: new Map(), shades: new Map(), lamps: { desk: new Map(), globe: new Map() } });
     return set;
   }
 
@@ -284,6 +358,13 @@ export class RoomPictures {
     });
   }
 
+  private fetchLamp(time: RoomTime, lamp: Lamp): Promise<void>[] {
+    return LAMPED.filter(name => !this.sets.get(time)?.lamps[lamp].has(name)).map(async name => {
+      const picture = await this.load(time, `${name}-${lamp}`, 'full');
+      if (this.disposed) picture.dispose(); else this.setOf(time).lamps[lamp].set(name, picture);
+    });
+  }
+
   private async load(time: RoomTime, name: string, size: Size): Promise<THREE.Texture> {
     const image = await decodePicture(time, name, size);
     const map = new THREE.Texture(image);
@@ -301,5 +382,6 @@ export class RoomPictures {
   private release(set: LightSet) {
     set.maps.forEach(({ map }) => map.dispose());
     set.shades.forEach(shade => shade.dispose());
+    for (const lamp of LAMPS) set.lamps[lamp].forEach(picture => picture.dispose());
   }
 }

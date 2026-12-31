@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import type { PadCue } from './EchoGame';
 import type { EchoPhase } from './echoRules';
-import { AvatarFallback, AvatarModel, AvatarStage, Knob, MpcButton, Pad, VideoScreen } from './primitives';
+import { Knob, MpcButton, Pad, VideoScreen } from './primitives';
 import {
   COL_KNOBS_X,
   COL_PADS_X,
@@ -218,25 +218,10 @@ const Mpc: React.FC<MpcProps> = ({ onDragChange, entered, onFocus, game, still =
           </Suspense>
           )}
 
-          {/* The avatar is projected out of the screen once the visitor is in, rather than
-              already standing there when the lights come up. */}
-          <group name="echo-avatar" {...pointerCursor} onClick={(event) => { event.stopPropagation(); game?.onChallenge(event.nativeEvent); }}>
-          <mesh position={[0, 1.3, 0]}>
-            <boxGeometry args={[1.1, 2.4, 1.4]} />
-            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          {/* A tap on the screen starts or ends Echo Desk. */}
+          <mesh name="echo-screen" visible={false} position={[0, 0.2, 0]} {...pointerCursor} onClick={(event) => { event.stopPropagation(); game?.onChallenge(event.nativeEvent); }}>
+            <boxGeometry args={still ? [3.2, 0.3, 2.6] : [positions.screenWidth, 0.3, positions.screenDepth]} />
           </mesh>
-          <AvatarStage
-            armed={Boolean(entered)}
-            scale={positions.avatarScale}
-            space={game?.phase === 'success' || game?.phase === 'complete' ? Math.max(knobValues[2], 0.7) : knobValues[2]}
-          >
-            <CanvasErrorBoundary fallback={<AvatarFallback />}>
-              <Suspense fallback={<AvatarFallback />}>
-                <AvatarModel />
-              </Suspense>
-            </CanvasErrorBoundary>
-          </AvatarStage>
-          </group>
         </group>
 
         {/* Transport Buttons */}

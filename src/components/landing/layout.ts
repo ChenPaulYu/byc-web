@@ -39,7 +39,6 @@ export interface MpcPositions {
   videoRotationX: number;
   videoRotationY: number;
   videoRotationZ: number;
-  avatarScale: number;
   buttonsOffsetZ: number;
   buttonSpacing: number;
   buttonWidth: number;
@@ -66,7 +65,6 @@ export const DEFAULT_MPC_POSITIONS: MpcPositions = {
   videoRotationX: 0,
   videoRotationY: 0,
   videoRotationZ: 0,
-  avatarScale: 0.78,
   buttonsOffsetZ: 1.4,
   buttonSpacing: 0.87,
   buttonWidth: 0.6,
