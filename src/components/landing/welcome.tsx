@@ -5,7 +5,7 @@
  * Lives outside the Canvas on purpose: importing this file must not pull three.js. Home shows
  * this first, then keeps it in place while the instrument loads behind it. Only a rendered
  * room (or usable error fallback) starts the fade. Navigation is available before and during entry.
- * Its sky follows the visitor's clock (entrySky.ts).
+ * Its sky follows the hour in Taipei (entrySky.ts).
  */
 
 import React, { useState } from 'react';

@@ -1,5 +1,5 @@
 /**
- * The sky behind the entry screen, by the visitor's own clock (timeOfDay.ts).
+ * The sky behind the entry screen, by the hour in Taipei (timeOfDay.ts).
  * Plain CSS on purpose: this is the first paint, before any picture or three.js. It does not blend
  * like the room: halfway between two skies neither dark nor light words would be readable.
  * Used by welcome.tsx and fallback.tsx.

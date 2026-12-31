@@ -1,5 +1,6 @@
 /**
- * The homepage's clock: which baked light the room stands in, and how far it has turned to the next.
+ * The homepage's clock, in Taipei wherever the visitor is: it is a room there, with a Taipei street
+ * outside. It says which baked light the room stands in, and how far it has turned to the next.
  *
  * The room exists in three lights. In between, two of them are blended, so nobody meets a different
  * room a minute later. Dawn passes through the dusk pictures: low sun on the same window.
@@ -33,7 +34,9 @@ export function askedHour(search: string): number | null {
   return hours && +hours < 24 && +minutes < 60 ? +hours + +minutes / 60 : null;
 }
 
-export function hourNow(): number {
-  const now = new Date();
-  return askedHour(window.location.search) ?? now.getHours() + now.getMinutes() / 60;
+/** Taiwan keeps UTC+8 all year. */
+export function taipeiHour(now: Date): number {
+  return (now.getUTCHours() + 8) % 24 + now.getUTCMinutes() / 60;
 }
+
+export const hourNow = () => askedHour(window.location.search) ?? taipeiHour(new Date());
