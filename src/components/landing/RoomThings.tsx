@@ -1,5 +1,5 @@
 /**
- * RoomThings — small answers from the things in the baked room: a key goes down, a book comes out,
+ * RoomThings — small answers from the things in the baked room: a book comes out,
  * a photograph flutters, a lamp goes on, each with its own sound.
  *
  * roomParts.ts knows where each thing is, partMotion.ts moves it, thingSounds.ts cuts its recording.
@@ -55,8 +55,6 @@ const rise = (t: number, up: number, hold: number, down: number) => {
 /** How each kind of thing moves, `t` seconds after it was touched, and for how long. */
 const shift = new THREE.Vector3(), turn = new THREE.Euler();
 const MOVES: Partial<Record<PartKind, { seconds: number; move: (t: number, seconds: number) => void }>> = {
-  key: { seconds: 0.2, move: t => { shift.y = -0.05 * rise(t, 0.035, 0.04, 0.12); } },
-  mouse: { seconds: 0.24, move: t => { turn.x = -0.035 * rise(t, 0.05, 0.05, 0.13); } },
   cup: { seconds: 1.5, move: t => { turn.z = 0.075 * swing(t, 15, 2.6); turn.x = 0.05 * swing(t + 0.1, 13, 2.6); } },
   book: { seconds: 1.05, move: t => { const out = rise(t, 0.3, 0.34, 0.34); shift.z = 0.7 * out; turn.x = 0.34 * out; } }, // tipped out by its top, as one takes a book
   // Hung by the upper edge, before a wall: they only ever swing out from it.
@@ -75,17 +73,12 @@ const MOVES: Partial<Record<PartKind, { seconds: number; move: (t: number, secon
 const HALF_CONE = 0.075;
 
 const indices = (kind: PartKind) => PARTS.flatMap((part, i) => part.kind === kind ? [i] : []);
-const KEYS = indices('key'), BOOKS = indices('book'), CONES = indices('cone');
+const BOOKS = indices('book'), CONES = indices('cone');
 const frame = (list: number[], pad = 0) => {
   const box = new THREE.Box3();
   for (const i of list) { box.expandByPoint(new THREE.Vector3(...PARTS[i].box[0])); box.expandByPoint(new THREE.Vector3(...PARTS[i].box[1])); }
   return box.expandByScalar(pad);
 };
-const nearest = (list: number[], { x, y, z }: THREE.Vector3) => list.reduce((best, i) => {
-  const away = (k: number) => { const [lo, hi] = PARTS[k].box; return Math.hypot(...[x, y, z].map((v, a) => v - (lo[a] + hi[a]) / 2)); };
-  return away(i) < away(best) ? i : best;
-}, list[0]);
-
 type Click = (event: ThreeEvent<MouseEvent>) => void;
 /** Never drawn, but still hit. */
 const Grip: React.FC<{ name: string; box: THREE.Box3; onClick: Click; onPointerEnter?: () => void }> = ({ name, box, onClick, onPointerEnter }) => {
@@ -154,9 +147,9 @@ export const RoomThings: React.FC<Props> = ({ pictures, parts, reducedMotion, wa
   });
 
   const boxes = useMemo(() => ({
-    keys: frame(KEYS, 0.06), lower: frame(BOOKS.filter(i => PARTS[i].pivot[1] < 12), 0.05), upper: frame(BOOKS.filter(i => PARTS[i].pivot[1] > 12), 0.05),
+    lower: frame(BOOKS.filter(i => PARTS[i].pivot[1] < 12), 0.05), upper: frame(BOOKS.filter(i => PARTS[i].pivot[1] > 12), 0.05),
     papers: indices('paper').map(index => ({ index, box: frame([index], 0.04) })), cones: CONES.map(index => ({ index, box: frame([index], 0.25) })),
-    cup: frame(indices('cup'), 0.1), mouse: frame(indices('mouse'), 0.1), flag: frame(indices('flag'), 0.1), trumpet: frame(indices('trumpet'), 0.35),
+    cup: frame(indices('cup'), 0.1), flag: frame(indices('flag'), 0.1), trumpet: frame(indices('trumpet'), 0.35),
     bag: frame(indices('bag'), 0.1), switch: frame(indices('switch'), 0.3),
     door: new THREE.Box3(new THREE.Vector3(3, -18, 38.8), new THREE.Vector3(13, 10, 39.4)),
     flute: new THREE.Box3(new THREE.Vector3(4.5, -2.05, 0.3), new THREE.Vector3(6.95, -1.1, 5.3)),
@@ -171,8 +164,6 @@ export const RoomThings: React.FC<Props> = ({ pictures, parts, reducedMotion, wa
 
   return (
     <>
-      <Grip name="thing-keys" box={boxes.keys} onClick={on(event => { stir(nearest(KEYS, event.point)); sound(THINGS.keys, 0.6, about(1, 0.08)); })} />
-      <Grip name="thing-mouse" box={boxes.mouse} onClick={on(() => { stir(first('mouse')); sound(THINGS.mouse, 0.55, about(1)); })} />
       <Grip name="thing-cup" box={boxes.cup} onClick={on(() => { stir(first('cup')); sound(THINGS.drink, 0.7, about(1, 0.03)); }, true)} />
       <Grip name="thing-flute" box={boxes.flute} onClick={on(playFlute, true)} />
       {boxes.cones.map(({ index, box }) => (
