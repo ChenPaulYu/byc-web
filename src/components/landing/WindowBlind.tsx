@@ -25,7 +25,7 @@ const PULL = 260;
 
 type Value = { value: number };
 /** `drop` is how far down the blind hangs, `dim` how much of its shade the room shows, both 0..1. */
-export interface BlindState { drop: Value; dim: Value; loadShades: () => Promise<void> }
+export interface BlindState { drop: Value; dim: Value; loadShades: () => Promise<void>; shaded: () => boolean }
 
 /** Fold the slats: each hangs from its ladder until the rising rail and those on it reach it. */
 export function foldable(mesh: THREE.Mesh, drop: Value): THREE.Material['onBeforeCompile'] {
@@ -49,15 +49,15 @@ export const WindowBlind: React.FC<{
   onDragChange: (dragging: boolean) => void;
   wasADrag: (event: { clientX: number; clientY: number }) => boolean;
 }> = ({ room, state, reducedMotion, onDragChange, wasADrag }) => {
-  const { drop, dim, loadShades } = state;
+  const { drop, dim, loadShades, shaded } = state;
   const goal = useRef(drop.value);
   // The blind never waits for its shades: the light catches up when they arrive.
-  const shade = useRef({ ready: false, amount: 0 });
+  const shade = useRef(0);
   const sound = useMemo(() => new BlindSound(SLATS), []);
   // Fetched with the room, not on first reach: a finger gives no warning before it taps.
   useEffect(() => { sound.load().catch(() => {}); return () => sound.stop(); }, [sound]);
   const running = useRef(false);
-  const reach = () => { if (!shade.current.ready) loadShades().then(() => { shade.current.ready = true; }, () => {}); };
+  const reach = () => { if (!shaded()) loadShades().catch(() => {}); };
   const held = useRef(false);
   const handle = useRef<THREE.Group>(null);
   const cord = useRef<THREE.Mesh>(null);
@@ -88,8 +88,8 @@ export const WindowBlind: React.FC<{
     }
     if (held.current) sound.pull(drop.value, drop.value - before, step);
     if (running.current && Math.abs(goal.current - drop.value) < 0.004) { running.current = false; sound.land(goal.current === 1); }
-    if (shade.current.ready) shade.current.amount = Math.min(1, shade.current.amount + step * 2.5);
-    dim.value = drop.value * shade.current.amount;
+    shade.current = shaded() ? Math.min(1, shade.current + step * 2.5) : 0;
+    dim.value = drop.value * shade.current;
     if (!knob.current) {
       const mesh = room.getObjectByName('knob')!;
       knob.current = { mesh, y: mesh.position.y };

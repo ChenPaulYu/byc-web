@@ -70,7 +70,7 @@ export async function loadBakedRoom(gl: THREE.WebGLRenderer, light: RoomLight): 
   const chair = new THREE.Group();
   chair.position.copy(CHAIR_AXIS);
   const pals = PALS.map(({ name, at }) => { const pal = new THREE.Group(); pal.name = name; pal.position.copy(at); return pal; });
-  gltf.scene.userData = { pictures, parts, chair, pals, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades() } } satisfies RoomData;
+  gltf.scene.userData = { pictures, parts, chair, pals, ballSkin, blind: { drop, dim: pictures.dim, loadShades: () => pictures.loadShades(), shaded: () => pictures.shaded } } satisfies RoomData;
   const shared = new Map<PictureName, THREE.MeshBasicMaterial>();
   const material = (name: PictureName) => {
     if (!(PICTURES as readonly string[]).includes(name)) throw new Error(`public/room/room.glb: no picture for "${name}"`);

@@ -51,6 +51,8 @@ async function decodePicture(time: RoomTime, name: string, size: Size): Promise<
 
 /** `-shade`, `-desk` and `-globe` pictures come in one size. */
 const EXTRA = /-(shade|desk|globe)$/;
+/** Seconds that unused light is kept, in case someone is playing with a switch. */
+const KEEP = 20;
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 white.needsUpdate = true;
 
@@ -90,6 +92,8 @@ export class RoomPictures {
   private readonly slots: Record<PictureName, Slots>;
   private light: RoomLight;
   private shading = false;
+  /** Seconds since the shades, and each lamp's pictures, last showed. */
+  private readonly unused = { shades: 0, desk: 0, globe: 0 };
   /** What the visitor made of each lamp; null leaves it to the time of day. */
   private readonly lampOn: Record<Lamp, boolean | null> = { desk: null, globe: null };
   private readonly lampSlots: Record<string, LampSlots>;
@@ -212,8 +216,41 @@ export class RoomPictures {
     });
   }
 
+  /** Whether the light under the blind is here to be shown. */
+  get shaded(): boolean {
+    return this.shading && this.times().every(time => SHADED.every(name => this.sets.get(time)?.shades.has(name)));
+  }
+
+  /** Let go of what nobody sees any more; it comes back from the browser's cache when it is wanted. */
+  private rest(seconds: number) {
+    const { unused } = this, any = (held: (set: LightSet) => number) => [...this.sets.values()].some(set => held(set) > 0);
+    unused.shades = this.dim.value < 0.001 && any(set => set.shades.size) ? unused.shades + seconds : 0;
+    if (unused.shades > KEEP) {
+      unused.shades = 0;
+      this.drop(set => set.shades, () => this.dim.value < 0.001, () => { this.shading = false; });
+    }
+    for (const lamp of LAMPS) {
+      const natural = () => this.lampOn[lamp] === null || this.times().every(time => this.lampOn[lamp] === BURNS[time]);
+      unused[lamp] = natural() && any(set => set.lamps[lamp].size) ? unused[lamp] + seconds : 0;
+      if (unused[lamp] <= KEEP) continue;
+      unused[lamp] = 0;
+      this.drop(set => set.lamps[lamp], natural, () => { this.lampOn[lamp] = null; });
+    }
+  }
+
+  private drop(of: (set: LightSet) => Map<PictureName, THREE.Texture>, still: () => boolean, done: () => void) {
+    void this.queue(async () => {
+      if (!still()) return;
+      done();
+      const gone = [...this.sets.values()].flatMap(set => { const held = of(set), pictures = [...held.values()]; held.clear(); return pictures; });
+      this.show();
+      gone.forEach(picture => picture.dispose());
+    });
+  }
+
   /** Every frame: a filament takes a moment to warm and to die. */
   tick(seconds: number) {
+    this.rest(seconds);
     const ease = 1 - Math.exp(-16 * seconds), { x, y, z, w } = this.lampMix.value, { from, to } = this.light;
     const wish = (lamp: Lamp, time: RoomTime) => {
       const on = this.lampOn[lamp];
@@ -299,7 +336,7 @@ export class RoomPictures {
     return this.light.mix > 0 ? [this.light.from, this.light.to] : [this.light.from];
   }
 
-  /** Full size costs about 330 MB of graphics memory: too much for an older phone, or for two lights at once. */
+  /** Full size costs about 190 MB of graphics memory: too much for an older phone, or for two lights at once. */
   private size(): Size {
     const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768;
     return phone || this.light.mix > 0 ? 'medium' : 'full';
@@ -368,7 +405,6 @@ export class RoomPictures {
   private async load(time: RoomTime, name: string, size: Size): Promise<THREE.Texture> {
     const image = await decodePicture(time, name, size);
     const map = new THREE.Texture(image);
-    map.addEventListener('dispose', () => image.close());
     map.needsUpdate = true;
     map.flipY = false;
     map.colorSpace = THREE.SRGBColorSpace;
@@ -376,6 +412,7 @@ export class RoomPictures {
     // The street goes on past both ends of the photograph.
     if (name === 'out') map.wrapS = THREE.MirroredRepeatWrapping;
     this.gl.initTexture(map); // upload now, not on the first turn of the head
+    image.close(); // the graphics card has its own copy, and this one is as large
     return map;
   }
 
